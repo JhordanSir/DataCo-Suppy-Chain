@@ -375,3 +375,85 @@ https://ieeexplore.ieee.org/abstract/document/11357572
 https://www.semanticscholar.org/paper/Visual-Analytics-for-Global-Supply-Chain-A-Tool-for-Nuttah-Holomsha/76dbfeb51acb448f16ab54e716ed06a973c9721a
 ```
 
+---
+
+## <img src="https://api.iconify.design/octicon/workflow-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Pipeline de Minería de Datos (CRISP-DM)
+
+Además de la WebApp analítica (`03-APP/`), el proyecto incluye un **pipeline
+de minería de datos reproducible** bajo la metodología **CRISP-DM**, ubicado
+en `src/`. Su objetivo es construir un dataset analítico a nivel de producto
+y aplicar reducción de dimensionalidad (UMAP) + clustering para descubrir
+**segmentos de productos** accionables, evitando fugas de información
+(*data leakage*).
+
+### Estructura
+
+```text
+.
+├── data/
+│   ├── raw/         # Datos crudos (NO versionados)
+│   ├── interim/     # Datos intermedios (NO versionados)
+│   └── processed/   # Dataset analítico final
+├── outputs/
+│   ├── figures/     # Figuras generadas
+│   └── tables/      # Tablas / metricas generadas
+├── src/
+│   ├── config.py            # Única fuente de verdad (rutas, constantes)
+│   ├── data_understanding.py  # Fase 2 - Comprensión de los datos
+│   ├── data_preparation.py    # Fase 3 - Preparación de los datos
+│   ├── modeling.py            # Fase 4 - Modelado
+│   ├── evaluation.py         # Fase 5 - Evaluación
+│   └── run_all.py            # Orquestador del pipeline
+├── notebooks/       # Exploración ad-hoc
+└── requirements.txt
+```
+
+### Orden de ejecución
+
+Coloca el dataset crudo en `data/raw/` y ejecuta el pipeline completo desde
+la raíz del proyecto:
+
+```bash
+python -m src.run_all
+```
+
+Esto ejecuta, **en este orden**:
+
+1. **Fase 2 — Comprensión de los datos** · `data_understanding.run()` — EDA y calidad de los datos crudos.
+2. **Fase 3 — Preparación de los datos** · `data_preparation.run()` — limpieza (`DROP_COUNTRIES`), eliminación de fugas (`LEAKAGE_COLS`), agregación y construcción de features.
+3. **Fase 4 — Modelado** · `modeling.run()` — escalado, UMAP y clustering reproducible (`RANDOM_STATE`).
+4. **Fase 5 — Evaluación** · `evaluation.run()` — métricas e interpretación de los segmentos.
+
+> La **Fase 1 (Business Understanding)** es documental y corresponde al objetivo descrito arriba.
+
+Cada fase también puede ejecutarse de forma aislada, p. ej.:
+
+```bash
+python -m src.data_preparation
+```
+
+Toda la configuración (rutas absolutas, `RANDOM_STATE`, columnas de fuga,
+features y transformaciones) está centralizada en
+[`src/config.py`](src/config.py) como **única fuente de verdad**.
+
+### Dashboard interactivo (Streamlit)
+
+Tras ejecutar el pipeline (necesita `data/processed/master_labeled.parquet`),
+lanza el dashboard de segmentación arancelaria con:
+
+```bash
+streamlit run app.py
+```
+
+Incluye: mapa de productos con toggle **PCA/UMAP** (hover por producto),
+filtros por mercado dominante y segmento, tabla de perfil de clusters con
+erosión arancelaria, y un **simulador what-if** que aplica una tasa AHS
+uniforme y recalcula el margen agregado
+(`Ganancia = Beneficio bruto − (tasa/100) × Ventas`).
+
+> Inspirado en Nuttah, Holomsha, Algabroun & Linhares (2025), *Visual
+> Analytics for Global Supply Chain Decision-Making: A Tariff-Responsive
+> Tool*, IEEE IEEM (ver Referencias). Una alternativa más fiel al paper
+> (Flask + D3.js) es posible, pero implica mayor esfuerzo de desarrollo;
+> Streamlit + Plotly cubre la misma interacción analítica.
+

@@ -1,0 +1,14 @@
+# Core data mining stack (CRISP-DM pipeline)
+pandas
+numpy
+scikit-learn
+umap-learn
+matplotlib
+seaborn
+country_converter
+joblib
+pyarrow
+
+# --- Dashboard interactivo (app.py) ---
+streamlit
+plotly

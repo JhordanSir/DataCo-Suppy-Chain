@@ -1,0 +1,36 @@
+# --- Datos (crudos, intermedios y procesados: regenerables con el pipeline) ---
+# Nota: la estructura data/* la auto-crea src/config.py al importarse;
+# en un clon nuevo solo hay que colocar los CSV fuente en data/raw/.
+data/
+
+# --- Modelos / artefactos serializados (regenerables) ---
+models/
+*.pkl
+*.joblib
+
+# --- Datasets y archivos pesados sueltos ---
+*.csv
+# ...pero SI versionar las tablas de resultados (son pequenas)
+!outputs/tables/*.csv
+
+# --- Carpetas del proyecto que no se versionan ---
+pdf/
+00-TRASH/
+02-REFERENCIAS/*.txt
+output/
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# --- Streamlit (secretos del dashboard) ---
+.streamlit/secrets.toml
+
+# --- IDE / herramientas / OS ---
+.vscode
+.claude/
+.antigravitycli/
+.DS_Store
+Thumbs.db
