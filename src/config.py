@@ -55,6 +55,17 @@ CLUSTER_PROFILES_CSV: Path = TABLES_DIR / "cluster_profiles.csv"
 CLUSTER_HEATMAP_PNG: Path = FIGURES_DIR / "cluster_heatmap.png"
 REPORT_MD: Path = REPORTS_DIR / "report.md"
 
+# Artefactos para el dashboard de 4 cuadrantes (src/dashboard.py).
+# Se generan con src/export_dashboard_data.py a nivel CATEGORIA de producto.
+DATACO_MERGED_CSV: Path = PROCESSED_DIR / "dataco_merged.csv"
+FEATURE_MATRIX_CSV: Path = PROCESSED_DIR / "feature_matrix.csv"
+EMBEDDINGS_UMAP_CSV: Path = PROCESSED_DIR / "embeddings_umap.csv"
+
+# Total original de ordenes del dataset DataCo (constante de referencia para
+# el dashboard; el CSV exportado contiene solo las ordenes con arancel
+# emparejado, que son < 180,519).
+ORIGINAL_ORDER_COUNT: int = 180_519
+
 # Encoding del CSV original (codificacion mixta ISO-8859-1 / Windows-1252).
 DATACO_ENCODING: str = "latin-1"
 

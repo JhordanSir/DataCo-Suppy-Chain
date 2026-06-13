@@ -1,459 +1,383 @@
-# DataCo Supply Chain Analytics
+# DataCo Global — Diagnóstico de Resiliencia Financiera ante Aranceles AHS
 
----
-## <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 4px;"> Origen de los CSV
+Proyecto de **minería de datos** sobre el dataset *DataCo Smart Supply Chain*
+(**180 519 órdenes**, 2015–2018) que integra la tasa arancelaria **AHS**
+(*Effectively Applied Tariff — Simple Average*, WITS / Banco Mundial) de cada
+país de destino para medir cuánto margen destruye el arancel y **segmentar los
+productos según su resiliencia financiera**.
 
-```bash
-https://data.mendeley.com/datasets/8gx2fvg2k6/5
-```
-
-| CSV | Descripción del CSV |
-| :--- | :--- |
-| `DataCoSupplyChainDataset.csv` | Recolección de datos de la cadena de suministro. |
-| `DescriptionDataCoSupplyChain.csv` | Descripción de las columnas del CSV `DataCoSupplyChainDataset.csv` en inglés. |
-| `tokenized_access_logs.csv` | Contiene los registros de acceso web (logs de tráfico) de la tienda en línea. |
-
-## <img src="https://api.iconify.design/octicon/shield-check-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Tratamiento de Datos Corruptos
-
-Para garantizar la integridad y correcta visualización de la información, el sistema implementa mecanismos de saneamiento en diferentes capas de la aplicación para lidiar con el dataset fuente.
-
-**1. Problema de Origen y Estrategia de Carga (Encoding)**
-El dataset original (`DataCoSupplyChainDataset.csv`) proviene de una recolección heterogénea donde el texto fue guardado con codificaciones mixtas (posiblemente combinaciones de ISO-8859-1 o Windows-1252). Si intentamos leer este archivo con la codificación estándar `utf-8`, la aplicación sufre un error fatal (crash) al toparse con bytes no reconocidos, generando símbolos de interrogación negros o deteniendo la ejecución. Para superar esta primera barrera, forzamos a la librería Pandas a leer el archivo utilizando el motor `latin1`. Esto le permite interpretar los bytes crudos de manera permisiva sin arrojar excepciones de decodificación.
-
-```python
-# start_line: 4
-def load_dataset(filepath: str) -> pd.DataFrame:
-    """
-    Carga el dataset de Supply Chain desde un archivo CSV.
-    """
-    if not os.path.exists(filepath):
-        raise FileNotFoundError(f"No se encontró el archivo: {filepath}")
-    
-    # Se usa 'latin1' o un engine adaptado porque el dataset suele tener caracteres especiales
-    df = pd.read_csv(filepath, encoding='latin1')
-    return df
-```
-> <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/shared/utils/data_loader.py`
-
-**2. Saneamiento Unificado y Generación Asíncrona (Dataset Limpio)**
-Inicialmente, la aplicación utilizaba Expresiones Regulares (Regex) para limpiar las palabras corruptas "al vuelo" cada vez que el usuario solicitaba datos de la tabla. Sin embargo, procesar cadenas de texto dinámicamente en un dataset de casi 100MB y más de 180,000 registros generaba un uso excesivo y repetitivo de CPU en el servidor backend.
-
-Para optimizar drásticamente el rendimiento, se transicionó a una **arquitectura de pre-procesamiento**. La aplicación ahora está dotada de una tarea en segundo plano (*Background Task* de FastAPI) que funciona como guardián. Si el archivo purificado `_Clean.csv` no existe, la API notifica a la interfaz web para que espere de forma amigable (haciendo *polling* cada 3 segundos) mientras el backend lee el archivo original defectuoso en `latin1`, recorta espacios sobrantes en las columnas, normaliza los textos y exporta un nuevo dataset de forma nativa en `utf-8`. Gracias a este enfoque, el coste de procesamiento se paga "una sola vez" y el dashboard carga la información de manera instantánea en lecturas posteriores.
-
-```python
-# start_line: 23
-def generate_clean_dataset():
-    global _is_generating
-    _is_generating = True
-    try:
-        source_path = os.path.join(BASE_DIR, "01-DATASET", "DataCoSupplyChainDataset.csv")
-        if not os.path.exists(source_path):
-            print(f"Error: No se encontró el dataset original en {source_path}")
-            return
-            
-        print("Iniciando generación del dataset limpio...")
-        df = pd.read_csv(source_path, encoding='latin1')
-        df.columns = [col.strip() for col in df.columns]
-        df.to_csv(DATASET_PATH, index=False, encoding='utf-8')
-        print("Generación completada con éxito.")
-    except Exception as e:
-        print(f"Error al generar el dataset limpio: {e}")
-    finally:
-        _is_generating = False
-```
-> <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/core/database.py`
-
-**Comparativa Visual del Saneamiento**
-
-| Estado | Ejemplo de Texto | Diagnóstico / Acción |
-| :--- | :--- | :--- |
-| <img src="https://api.iconify.design/octicon/x-circle-16.svg?color=%23ef4444" width="16" style="vertical-align: text-bottom;"> **Antes (Corrupto)** | `Bogot`, `Mxico`, `Espaa` | Caracteres mutilados por codificación inconsistente en el CSV de origen. |
-| <img src="https://api.iconify.design/octicon/check-circle-16.svg?color=%2322c55e" width="16" style="vertical-align: text-bottom;"> **Ahora (Saneado)** | `Bogotá`, `México`, `España` | Limpieza ejecutada en origen; la App consume directamente el dataset optimizado `_Clean.csv` para máximo rendimiento. |
----
-
-## <img src="https://api.iconify.design/octicon/goal-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Objetivos del Proyecto y Resolución
-
-A lo largo del desarrollo de este proyecto, hemos completado exitosamente el siguiente checklist de capacidades analíticas principales:
-
-- [x] **Filtrar órdenes por nivel de severidad de riesgo.**
-  *¿Cómo lo resolvimos?* Implementamos una lógica de negocio robusta dentro de `shared/utils/data_loader.py`. Esta función evalúa cada orden en base a posibles fraudes (`SUSPECTED_FRAUD`) y el riesgo de retraso logístico (`Late_delivery_risk`), asignándoles una nueva columna de severidad ("CRÍTICO", "ALTO", o "BAJO") para su priorización inmediata.
-  ```python
-  # start_line: 30
-  def calculate_risk_severity(df: pd.DataFrame) -> pd.DataFrame:
-      """
-      Calcula el nivel de severidad de riesgo para cada orden.
-      Severidad:
-      - CRÍTICO: Fraude sospechoso.
-      - ALTO: Riesgo de entrega tardía = 1.
-      - BAJO: Entregas a tiempo o anticipadas sin fraude.
-      """
-      def categorize_risk(row):
-          if row.get('Order Status') == 'SUSPECTED_FRAUD':
-              return 'CRÍTICO'
-          elif row.get('Late_delivery_risk') == 1:
-              return 'ALTO'
-          else:
-              return 'BAJO'
-              
-      df['Risk_Severity'] = df.apply(categorize_risk, axis=1)
-      return df
-  ```
-  > <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/shared/utils/data_loader.py`
-
-- [x] **Identificar despachos de alto beneficio.**
-  *¿Cómo lo resolvimos?* A través de análisis en Pandas, desarrollamos un algoritmo de agrupamiento y totalización de `Benefit per order` por categoría de producto. Esto extrae cuáles son verdaderamente los motores económicos de las órdenes, permitiendo centralizar esfuerzos logísticos en lo que brinda más rentabilidad real.
-  ```python
-  # start_line: 100
-  cat_benefit = df.groupby('Category Name')['Benefit per order'].sum().reset_index()
-  cat_benefit = cat_benefit.sort_values(by='Benefit per order', ascending=False)
-  
-  top10 = cat_benefit.head(10)
-  others_sum = cat_benefit.iloc[10:]['Benefit per order'].sum()
-  
-  if others_sum > 0:
-      others_df = pd.DataFrame([{'Category Name': '(Otros)', 'Benefit per order': others_sum}])
-      cat_benefit_plot = pd.concat([top10, others_df], ignore_index=True)
-  ```
-  Se implementó una arquitectura web completa orientada a dominio (App-Features) con **FastAPI**. Para el análisis relacional, migramos de gráficos a **Diagrama de Burbujas** interactivo, donde el tamaño dicta la magnitud del beneficio, e inteligentemente aglutina el ruido estadístico de productos secundarios bajo una macro-categoría denominada "(Otros)".
-  > <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/features/dashboard/vis_eda.py`
-
-- [x] **Plotear las órdenes en un mapa interactivo.**
-  *¿Cómo lo resolvimos?* Implementamos dos visualizaciones complementarias: un **scatter map** (`px.scatter_mapbox`) que plotea la ubicación registrada de los **clientes** usando `Latitude`/`Longitude`, y un **choropleth mundial** (`px.choropleth`) que muestra los **destinos de pedido** por país (`Order Country`). Esto permite comparar dónde están los clientes (EE.UU./Puerto Rico) vs. a dónde van las órdenes (147 países). Cada punto incluye `Order Id` para trazabilidad directa con la tabla original.
-  ```python
-  # start_line: 21
-  fig = px.scatter_mapbox(
-      df_sample, 
-      lat="Latitude", 
-      lon="Longitude", 
-      color=color_col,
-      hover_name="Customer City",
-      hover_data=["Order Id", "Customer Country", "Order City", "Order Country", "Benefit per order", "Order Status"],
-      color_discrete_map={
-          "CRÍTICO": "#ef4444",
-          "ALTO": "#f59e0b",
-          "BAJO": "#38bdf8"
-      },
-      zoom=2,
-      title="Ubicación Geográfica de los Clientes<br><sup>Cada punto representa la dirección registrada del cliente. Color = Nivel de Riesgo de la orden.</sup>",
-      labels={color_col: "Nivel de Riesgo"}
-  )
-  ```
-  > <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/features/dashboard/vis_maps.py`
-
-- [x] **Analizar los atributos de las diferentes órdenes.**
-  El riesgo de entrega tardía (Late_delivery_risk) y ()no es una propiedad intrínseca de la ubicación geográfica del cliente (Latitude, Longitude), sino que es una variable dependiente de factores operativos dinámicos, por lo que la estabilidad espacial no garantiza la estabilidad del nivel de riesgo entre pedidos sucesivos.
-
-![Mapa de Ubicación de Clientes](04-IMAGES/muestra_uno.jpeg)
-*Figura 1: Riesgo Crítico*
-
-![Mapa de Ubicación de Clientes](04-IMAGES/muestra_dos.jpeg)
-*Figura 2: Riesgo Alto*
-
-![Mapa de Ubicación de Clientes](04-IMAGES/muestra_tres.jpeg)
-*Figura 3: Riesgo Bajo*
+El proyecto sigue la metodología **CRISP-DM** de extremo a extremo, es
+**reproducible** (`python -m src.run_all`, semilla fija) y entrega dos
+dashboards interactivos (Streamlit + Plotly).
 
 ---
 
-## <img src="https://api.iconify.design/octicon/project-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Validación de Hipótesis Diagnósticas y Modelos Operativos
+## Tabla de contenidos
 
-Para comprobar empíricamente qué factores sistémicos originan y elevan los riesgos logísticos y de fraude, hemos evolucionado de enfoques de clustering abstracto a modelos de diagnóstico altamente especializados. Evaluamos tres hipótesis de negocio comprobables visualmente:
-
-1. **Hipótesis del Cuello de Botella Operativo (Pairplot):** El riesgo de envío crítico no se debe a un solo factor lineal, sino a la conjunción de umbrales específicos: cuando la holgura del tiempo de envío choca contra volúmenes atípicos, el sistema colapsa y genera riesgo crítico.
-2. **Hipótesis de Firmas Operativas de Riesgo (Sunburst):** Los defraudadores (Riesgo Crítico) y los fallos logísticos (Riesgo Alto) poseen "Triángulos de Comportamiento" únicos. Al analizar conjuntamente el Método de Pago, Modo de Envío y Categoría de Producto, podemos extraer el modus operandi criminal, diferenciándolo geométricamente de un pedido saludable.
-3. **Hipótesis Geo-Operativa (Cartografía):** Las vulnerabilidades detectadas desarrollan firmas endémicas basadas en la geografía. Un mismo nivel de riesgo (Fraude) no se ejecuta de la misma manera en Europa que en LATAM; la correlación espacial revela que las reglas de prevención deben ser regionalizadas.
-
-Con el pipeline de Análisis Visual de Datos usando **Plotly**, el sistema inyecta diagramas interactivos como: Pairplots con *jittering* y *cornering*, Sunbursts de control de profundidad dinámica (Maxdepth) limitados condicionalmente, y Cartografías Choropleth facetadas. Este arsenal brinda soporte analítico a la dirección logística para focalizar esfuerzos y configurar **Reglas de Negocio Automatizadas**.
-
-### 1. Matriz de Dispersión Multivariada (Pairplot)
-
-El Pairplot sirve como el diagnóstico de primera línea. A diferencia de otros modelos estadísticos abstractos, la Matriz de Dispersión grafica de manera cruda y frontal todas las interacciones posibles entre los parámetros logísticos más críticos, coloreando por el nivel de riesgo (`Risk_Severity`).
-
-A continuación, la disección lógica y matemática de su implementación:
-
-```python
-# 1. Aislamiento y Traducción de Variables
-cols = ['Days for shipping (real)', 'Days for shipment (scheduled)', 'Benefit per order', 'Order Item Quantity']
-df_plot = df[cols + ['Risk_Severity']].copy()
-
-# Se imputan celdas vacías con la mediana para proteger el análisis de distorsiones
-for c in cols:
-    df_plot[c] = pd.to_numeric(df_plot[c], errors='coerce').fillna(df_plot[c].median())
-```
-**Prueba de Aislamiento:** Al cruzar variables temporales ("Días") contra volumétricas ("Unidades/Beneficio"), diagnosticamos el embotellamiento del sistema en una matriz combinatoria. Renombramos las columnas internamente para que los ejes del gráfico sean amigables al usuario final.
-
-```python
-# 2. Jittering (Ruido Visual) y Filtrado de Outliers
-import numpy as np
-np.random.seed(42)
-df_plot["Unidades"] = df_plot["Unidades"] + np.random.uniform(-0.35, 0.35, len(df_plot))
-df_plot["Días Reales"] = df_plot["Días Reales"] + np.random.uniform(-0.35, 0.35, len(df_plot))
-
-# Recorte de colas extremas
-p1, p99 = df_plot["Beneficio ($)"].quantile(0.01), df_plot["Beneficio ($)"].quantile(0.99)
-df_plot = df_plot[(df_plot["Beneficio ($)"] >= p1) & (df_plot["Beneficio ($)"] <= p99)]
-```
-**Validez Matemática y Visual:** Como las unidades y los días son números enteros rígidos, miles de órdenes idénticas se dibujarían exactamente unas sobre otras (overplotting). Al inyectar *Jitter* (ruido decimal uniforme) expandimos los puntos ocultos, revelando la verdadera densidad sin alterar estadísticas. A su vez, filtrar el 1% de beneficios atípicos en ambas colas protege la escala del gráfico de deformaciones extremas.
-
-```python
-# 3. Renderizado Corner (Lower Triangle)
-fig = px.scatter_matrix(df_plot, dimensions=new_cols, color="Risk_Severity", ...)
-
-# Refinamiento estructural eliminando ruido y espejos
-fig.update_traces(
-    diagonal_visible=False, 
-    showupperhalf=False,
-    marker=dict(size=4, opacity=0.4, line=dict(width=0))
-)
-```
-**Conclusión y Validez:**
-Configurando la gráfica en modo "Corner" (eliminando el espejo superior y la diagonal nula), se reduce la sobrecarga visual a la mitad. El Pairplot valida empíricamente las fricciones: permite a la dirección diagnosticar de un solo vistazo si los pedidos en riesgo "CRÍTICO" (rojos) incrementan linealmente o si el sistema colapsa en umbrales específicos de volumen de *Unidades*. Esta matriz actúa como diagnóstico frontal antes de alimentar modelos abstractos como PCA o K-Means.
-
-> <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/features/dashboard/vis_multivariate.py`
-
-
-
-### 2. Triángulos de Comportamiento por Nivel de Riesgo (Sunburst)
-
-Para reemplazar modelos no supervisados abstractos con inteligencia de negocios procesable, desarrollamos la **Hipótesis de Firmas Operativas de Riesgo**. 
-Los riesgos logísticos extremos (fraudes y atrasos crónicos) poseen comportamientos únicos que difieren diametralmente de los pedidos entregados a tiempo. A través de **Tres Gráficos Sunburst Independientes (Rojo, Naranja y Azul)**, mostramos la composición volumétrica exacta de cada nivel de riesgo a través de su "Triángulo Operativo":
-
-1. **Riesgo Operativo (El Núcleo):** El punto de inicio de cada radar (CRÍTICO=Fraude, ALTO=Retraso, BAJO=A tiempo).
-2. **Type (Método de Pago):** Observando el primer anillo externo, diagnosticamos si un canal transaccional (ej. Transferencias vs Débito) es el predilecto por los estafadores.
-3. **Shipping Mode (Modo de Envío):** Al observar el segundo anillo, evaluamos la presión temporal exigida al almacén. En el nodo rojo (Fraude), frecuentemente se observa una sobredemanda letal de envíos urgentes.
-4. **Category Name (El Botín):** En el anillo exterior observamos el objetivo físico. Identificamos qué botín buscan (electrónica de alta liquidez) o qué producto estanca las aduanas. 
-
-**Conclusión y Aplicación:** 
-Al colocar estos tres radares uno al lado del otro, el sistema hace que la diferencia estructural del modus operandi anómalo sea geométricamente evidente comparado con las ventas normales. Esto permite a la gerencia configurar *Reglas de Negocio* preventivas que intercepten los "Triángulos" de fraude sin afectar los "Triángulos" saludables.
-
-> <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/features/dashboard/vis_multivariate.py`
-
-### 3. Cartografía de Arquetipos de Riesgo (Choropleth Subplots)
-
-Para escalar el conocimiento extraído de los Triángulos de Comportamiento hacia la logística internacional, desarrollamos la **Hipótesis Geo-Operativa**: *"Las vulnerabilidades (fraudes y retrasos) desarrollan firmas operativas endémicas basadas en la región geográfica del cliente final"*.
-A través de un **Mapa Mundial dividido en 3 sub-lienzos** (Rojo, Naranja y Azul), correlacionamos el volumen de riesgo y el Modus Operandi con el país receptor:
-
-1. **Intensidad de Color (Choropleth):** Cada lienzo utiliza una escala de color continua e independiente para revelar qué países son los focos absolutos de recepción de fraudes o retrasos masivos.
-2. **Modus Operandi Local (Tooltip Enriquecido):** Al pasar el cursor sobre un país afectado, el mapa proyecta el "Triángulo de Comportamiento" exacto calculado para esa latitud específica (La moda del Pago, Envío y Producto).
-
-**Conclusión y Aplicación:** 
-Este mapa permite a la gerencia hiper-segmentar sus Reglas de Negocio. En lugar de bloquear un método de pago a nivel global, el sistema revela si ese patrón de ataque es exclusivo de una región específica (ej. Fraude concentrado en Europa usando Transferencia para artículos Deportivos). Esto maximiza la prevención de riesgos mientras protege las ventas en regiones saludables (minimizando los falsos positivos).
-
-> <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="16" style="vertical-align: text-bottom; margin-right: 4px;"> **Fuente:** `03-APP/features/dashboard/vis_maps.py`
+1. [Objetivo](#objetivo)
+2. [Metodología CRISP-DM](#metodología-crisp-dm)
+3. [Estructura del proyecto](#estructura-del-proyecto)
+4. [Instalación](#instalación)
+5. [Ejecución del pipeline](#ejecución-del-pipeline)
+6. [Vector de características y transformaciones](#vector-de-características-y-transformaciones)
+7. [Resultados principales](#resultados-principales)
+8. [Dashboards interactivos](#dashboards-interactivos)
+9. [Datos de entrada](#datos-de-entrada)
+10. [Reproducibilidad y artefactos](#reproducibilidad-y-artefactos)
+11. [Solución de problemas](#solución-de-problemas)
+12. [Referencias](#referencias)
 
 ---
 
-## <img src="https://api.iconify.design/octicon/book-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Diccionario de Datos del Dataset (Atributos)
+## Objetivo
 
-Para un correcto abordaje de Inteligencia de Negocios, aquí se explica en español cada atributo del `DataCoSupplyChainDataset_Clean.csv`:
+Los aranceles erosionan el margen de forma **desigual** entre productos: el
+mismo catálogo enfrenta tasas distintas según el país de destino. El proyecto:
 
-- **Type**: Tipo de transacción o forma de pago realizada (Ej: Débito, Transferencia, Efectivo).
-- **Days for shipping (real)**: Cantidad de días reales que tomó el envío.
-- **Days for shipment (scheduled)**: Cantidad de días programados originalmente para la entrega.
-- **<span style="color:cyan">Benefit per order</span>**: Beneficio o ganancia neta obtenida por orden.
-- **Sales per customer**: Ventas totales por cliente (ingresos brutos).
-- **Delivery Status**: Estado logístico de la orden (Envío anticipado, Entrega tardía, Cancelado, A tiempo).
-- **<span style="color:red">Late_delivery_risk</span>**: Bandera (0 / 1) que indica si la orden se considera en riesgo de retraso.
-- **<span style="color:cyan">Category Id / Category Name</span>**: Identificador numérico y Descripción de la categoría a la que pertenece el producto.
-- **<span style="color:green">Customer City / Country / State / Street / Zipcode</span>**: Datos demográficos y de localización del cliente comprador.
-- **Customer Email / Fname / Lname / Id**: Correo, Nombres, Apellidos e Identificador único del cliente.
-- **Customer Segment**: Clasificación de negocio del cliente (Consumidor final, Corporativo, u Oficina en casa).
-- **Department Id / Name**: Identificador y Nombre del departamento comercial de la tienda origen que tramitó la compra.
-- **<span style="color:green">Latitude / Longitude</span>**: Coordenadas geográficas de la **dirección registrada del cliente** (no del destino del pedido). Permiten plotear la ubicación del comprador en el mapa scatter.
-- **Market**: Mercado regional destino donde se agrupa la entrega (África, Europa, LATAM, Asia-Pacífico, etc.).
-- **Order City / Country / Region / State / Zipcode**: Ubicación geográfica detallada hacia donde se dirige el pedido.
-- **order date (DateOrders)**: Fecha exacta de la compra.
-- **<span style="color:green">Order Id / Order Item Id</span>**: Identificador de factura general y sub-código del ítem específico dentro de la orden.
-- **Order Customer Id**: Identidad del cliente en el registro contable de esta orden puntual.
-- **Order Item Discount / Discount Rate**: Descuento monetario y porcentaje aplicado a cada producto.
-- **Order Item Product Price**: Precio de lista original del artículo.
-- **Order Item Profit Ratio**: Margen o Ratio de porcentaje de beneficio para cada ítem frente a la venta.
-- **Order Item Quantity**: Volumen de unidades compradas del mismo ítem.
-- **Order Item Total**: Cantidad monetaria total con posibles impuestos agregados de ese ítem.
-- **Order Profit Per Order**: Rentabilidad asignada por todo el conjunto de la orden.
-- **<span style="color:red">Order Status</span>**: Estatus administrativo de la orden (Completo, Pendiente, Fraude Sospechoso "SUSPECTED_FRAUD", etc.).
-- **Product Card Id / Product Category Id**: Códigos RFID y de grupo de control del propio artículo en el almacén.
-- **Product Description / Image / Name**: Datos de presentación comercial en el catálogo.
-- **Product Price / Status**: El precio final base y su estado de stock binario (0 = Disponible, 1 = No Disponible).
-- **shipping date (DateOrders)**: Marca de tiempo real del embarque hacia la ruta de entrega.
-- **Shipping Mode**: Estrategia de flete de transporte contratado comercialmente (Primera Clase, Mismo Día, Estándar...).
+1. **Integra** cada orden con su tasa arancelaria AHS efectiva por
+   `(país destino, año)`.
+2. **Construye la variable objetivo**:
 
----
-
-## <img src="https://api.iconify.design/octicon/organization-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Arquitectura del Proyecto (Tree)
-
-El proyecto pasó de un sistema acoplado a una **arquitectura modular orientada a dominio**, diseñada para facilitar el mantenimiento y la escalabilidad del análisis.
-
-```text
-Supply_Chain/
-├── 03-APP/
-│   ├── main.py                     # Punto de entrada principal. Orquesta y levanta la aplicación en FastAPI. Es el corazón del sistema web.
-│   │
-│   ├── core/                       # CONFIGURACIÓN GLOBAL (Singletons)
-│   │   ├── config.py               # Centraliza rutas base y directorios. Su existencia evita tener "rutas quemadas" (hardcoded).
-│   │   └── database.py             # Caché en memoria para lectura rápida. También aloja el *Background Task* guardián que genera asíncronamente el archivo `_Clean.csv` si detecta que falta.
-│   │
-│   ├── features/                   # LÓGICA DE DOMINIO (Características Agrupadas)
-│   │   ├── dashboard/              # Dominio: Todo lo relacionado al Dashboard Analítico Principal.
-│   │   │   ├── router.py           # Expone los endpoints de la API específicos para esta vista (ej. peticiones de carga y /generate-analysis).
-│   │   │   ├── visualizations.py   # Fachada (Facade) que exporta los micro-dominios gráficos hacia router.py.
-│   │   │   ├── vis_maps.py         # Lógica cartográfica (Scatter Map y Choropleth).
-│   │   │   ├── vis_eda.py          # Análisis estadístico descriptivo (Burbujas y Calidad de datos).
-│   │   │   └── vis_multivariate.py # Modelos de Machine Learning (K-Means y Matrices).
-│   │   └── inventory/              # Dominio: (Modularidad) Todo lo relacionado a manipulación de inventario a futuro.
-│   │       └── router.py           # Endpoints específicos del inventario.
-│   │
-│   ├── shared/                     # RECURSOS COMPARTIDOS Y TRANSVERSALES
-│   │   └── utils/
-│   │       └── data_loader.py      # Función central para forzar la lectura segura en `latin1`. También contiene utilidades logísticas compartidas (ej. Risk_Severity).
-│   │
-│   ├── static/                     # ARCHIVOS ESTÁTICOS, ASSETS Y RESULTADOS
-│   │   ├── orders_map.html         # Mapa scatter: ubicación geográfica de los clientes.
-│   │   ├── order_destinations.html # Mapa choropleth: destinos de pedido por país (147 países).
-│   │   ├── category_analysis.html  # Diagrama de burbujas: beneficio por categoría de producto.
-│   │   └── ...                     # Imágenes e íconos consumidos directamente por la interfaz.
-│   │
-│   └── templates/                  # PLANTILLAS DE VISTA HTML (Renderizado Jinja2)
-│       ├── core/
-│       │   ├── base.html           # Molde general ("Layout") con scripts, CDN de Bootstrap, y Tema Oscuro.
-│       │   └── sidebar.html        # Componente reutilizable del Menú Lateral SPA.
-│       ├── features/dashboard/     # Componentes: tablas de datos, visores de iframes, tabla comparativa de mapas.
-│       └── shared/                 # Componentes HTML reciclables (ej. la tarjeta lectora del README).
-│
-├── 01-DATASET/                     # ALMACENAMIENTO DE DATOS
-│   ├── DataCoSupplyChainDataset.csv       # Dataset original fuente (contiene codificación inconsistente).
-│   └── DataCoSupplyChainDataset_Clean.csv # Dataset optimizado y purificado en UTF-8. Es la fuente activa; si se borra, la App lo auto-regenera en 10 segundos.
-│
-└── requirements.txt                # Control de dependencias de Python (fastapi, uvicorn, pandas, plotly, etc.)
-```
-
----
-
-## <img src="https://api.iconify.design/octicon/rocket-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Requisitos y Configuración del Entorno
-
-1. **Crear el entorno virtual** usando conda:
-   ```bash
-   conda create --name supply_chain_env python=3.11 -y
+   ```
+   Ganancia_Neta_Arancelaria = Order Profit Per Order − (Avg_Tariff_Rate / 100) × Sales
    ```
 
-2. **Activar el entorno virtual**:
-   ```bash
-   conda activate supply_chain_env
-   ```
-
-3. **Instalar las dependencias**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Ejecutar la App Analítica**:
-   Desde la raíz del proyecto, corre el servidor con Uvicorn especificando la carpeta:
-   ```bash
-   uvicorn main:app --app-dir 03-APP --reload
-   ```
+3. **Segmenta** los productos en un espacio latente y **perfila** cada
+   segmento para priorizar decisiones de *pricing*, *sourcing* y logística,
+   identificando explícitamente el segmento de **fuga de margen**.
 
 ---
 
-## <img src="https://api.iconify.design/octicon/device-camera-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Capturas del Proyecto
+## Metodología CRISP-DM
 
-![Mapa de Ubicación de Clientes](04-IMAGES/mapa_ordenes_riesgo.jpeg)
-*Figura 4: Mapa scatter interactivo mostrando la ubicación geográfica de los clientes, clasificados por nivel de riesgo (Crítico, Alto, Bajo).*
+El pipeline está dividido en módulos dentro de [`src/`](src/), cada uno
+correspondiente a una fase. El orquestador [`src/run_all.py`](src/run_all.py)
+los ejecuta en orden.
 
-![Mapa de Destinos de Pedido](04-IMAGES/destino_pedido.png)
-*Figura 5: Mapa choropleth mundial mostrando el volumen de órdenes enviadas a cada uno de los 147 países destino.*
+| # | Fase CRISP-DM | Módulo | Entrada → Salida |
+|---|---|---|---|
+| 1 | *Business Understanding* | (este README) | Definición del objetivo |
+| 2a | *Data Acquisition* | [`data_acquisition.py`](src/data_acquisition.py) | CSV crudos → `data/interim/merged.parquet` |
+| 3a | *Data Preparation* — Limpieza | [`cleaning.py`](src/cleaning.py) | `merged.parquet` → `data/interim/cleaned.parquet` |
+| 3b | *Data Preparation* — Features | [`features.py`](src/features.py) | `cleaned.parquet` → `master_table.parquet`, `X_scaled.npy`, `transformer.joblib` |
+| 2b | *Data Understanding* — EDA | [`eda.py`](src/eda.py) | → figuras + `correlation_matrix.csv` |
+| 4 | *Modeling* | [`modeling.py`](src/modeling.py) | `X_scaled.npy` → `master_labeled.parquet`, `kmeans.joblib`, proyecciones |
+| 5 | *Evaluation* + Reporte | [`visualize.py`](src/visualize.py) | → `cluster_profiles.csv`, `cluster_heatmap.png`, `reports/report.md` |
 
-![Análisis de Beneficios por Categoría](04-IMAGES/grafico_beneficios.jpeg)
-*Figura 6: Diagrama de burbujas interactivo con las top categorías analizadas por beneficio neto acumulado.*
+> El EDA (fase 2) corre **después** de la preparación porque analiza el dataset
+> analítico ya integrado: CRISP-DM es **iterativo**, no estrictamente secuencial.
 
-![Vista de la WebApp Dashboard](04-IMAGES/webapp_dashboard.jpeg)
-*Figura 7: Interfaz completa construida con FastAPI mostrando la tabla paginada, documentación y visualizaciones en modo oscuro.*
+Toda la configuración (rutas, semilla, listas de columnas, transformaciones)
+está centralizada en [`src/config.py`](src/config.py) como **única fuente de
+verdad**: ningún otro módulo redefine constantes, las importan desde ahí.
 
-## <img src="https://api.iconify.design/octicon/file-code-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 4px;"> Referencias
+### Flujo de datos
 
-Nuttah, M. M., Holomsha, O., Algabroun, H., & Linhares, C. D. (2025, December). Visual Analytics for Global Supply Chain Decision-Making: A Tariff-Responsive Tool for Managers and Policymakers. In 2025 IEEE International Conference on Industrial Engineering and Engineering Management (IEEM) (pp. 0445-0449). IEEE
-```bash
-https://ieeexplore.ieee.org/abstract/document/11357572
-https://www.semanticscholar.org/paper/Visual-Analytics-for-Global-Supply-Chain-A-Tool-for-Nuttah-Holomsha/76dbfeb51acb448f16ab54e716ed06a973c9721a
+```
+data/raw/DataCoSupplyChainDataset.csv ─┐
+                                       ├─► [2a] ─► merged.parquet (180 519)
+data/raw/tariffs_ahs.csv ──────────────┘
+                                            │
+                          [3a] limpieza ◄───┘
+                                            ▼
+                          cleaned.parquet (151 951, sin nulos)
+                                            │
+                          [3b] features ◄───┘
+                                            ▼
+              master_table.parquet (118 productos) + X_scaled.npy (118×7)
+                                            │
+              [2b] EDA  ◄──────────────────┤
+              [4] modeling ◄───────────────┘
+                                            ▼
+              master_labeled.parquet (+ cluster + PCA/UMAP)
+                                            │
+              [5] evaluación ◄──────────────┘
+                                            ▼
+              reports/report.md + outputs/{figures,tables}/
 ```
 
 ---
 
-## <img src="https://api.iconify.design/octicon/workflow-16.svg?color=%2338bdf8" width="28" style="vertical-align: text-bottom; margin-right: 8px;"> Pipeline de Minería de Datos (CRISP-DM)
+## Estructura del proyecto
 
-Además de la WebApp analítica (`03-APP/`), el proyecto incluye un **pipeline
-de minería de datos reproducible** bajo la metodología **CRISP-DM**, ubicado
-en `src/`. Su objetivo es construir un dataset analítico a nivel de producto
-y aplicar reducción de dimensionalidad (UMAP) + clustering para descubrir
-**segmentos de productos** accionables, evitando fugas de información
-(*data leakage*).
-
-### Estructura
-
-```text
-.
+```
+Dataco-Supply-Chain/
 ├── data/
-│   ├── raw/         # Datos crudos (NO versionados)
-│   ├── interim/     # Datos intermedios (NO versionados)
-│   └── processed/   # Dataset analítico final
+│   ├── raw/          # CSV originales (NO versionados)
+│   ├── interim/      # merged.parquet, cleaned.parquet (NO versionados)
+│   └── processed/    # master_table, X_scaled, master_labeled + CSV de dashboard
+├── models/           # transformer.joblib, kmeans.joblib (NO versionados)
 ├── outputs/
-│   ├── figures/     # Figuras generadas
-│   └── tables/      # Tablas / metricas generadas
+│   ├── figures/      # 7 PNG (EDA, selección k, dendrograma, proyecciones, heatmap)
+│   └── tables/       # leakage_audit.md, correlation_matrix.csv, cluster_profiles.csv
+├── reports/
+│   └── report.md     # Informe consolidado (autogenerado)
 ├── src/
-│   ├── config.py            # Única fuente de verdad (rutas, constantes)
-│   ├── data_understanding.py  # Fase 2 - Comprensión de los datos
-│   ├── data_preparation.py    # Fase 3 - Preparación de los datos
-│   ├── modeling.py            # Fase 4 - Modelado
-│   ├── evaluation.py         # Fase 5 - Evaluación
-│   └── run_all.py            # Orquestador del pipeline
-├── notebooks/       # Exploración ad-hoc
-└── requirements.txt
+│   ├── config.py             # Única fuente de verdad
+│   ├── data_acquisition.py   # Fase 2a — integración órdenes + aranceles
+│   ├── cleaning.py           # Fase 3a — limpieza + auditoría de fugas
+│   ├── features.py           # Fase 3b — agregación + transformaciones
+│   ├── eda.py                # Fase 2b — análisis exploratorio
+│   ├── modeling.py           # Fase 4  — PCA/UMAP + KMeans + validación
+│   ├── visualize.py          # Fase 5  — perfilado + informe
+│   ├── run_all.py            # Orquestador del pipeline
+│   ├── export_dashboard_data.py  # Puente: genera los CSV del dashboard
+│   └── dashboard.py          # Dashboard de 4 cuadrantes (nivel categoría)
+├── app.py            # Dashboard simple (nivel producto)
+├── requirements.txt
+└── README.md
 ```
 
-### Orden de ejecución
+> Los módulos `data_understanding.py`, `data_preparation.py` y `evaluation.py`
+> son *stubs* heredados del andamiaje inicial y **no forman parte del pipeline
+> activo** (su lógica vive en `eda.py`, `cleaning.py`+`features.py` y
+> `visualize.py` respectivamente).
 
-Coloca el dataset crudo en `data/raw/` y ejecuta el pipeline completo desde
-la raíz del proyecto:
+---
+
+## Instalación
+
+Requiere **Python 3.11+**.
+
+```bash
+# 1. Crear y activar un entorno virtual
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1      # Windows (PowerShell)
+# source .venv/bin/activate       # Linux / macOS
+
+# 2. Instalar dependencias
+pip install -r requirements.txt
+```
+
+### Dependencias ([`requirements.txt`](requirements.txt))
+
+| Paquete | Uso | Versión probada |
+|---|---|---|
+| `pandas`, `numpy` | Manipulación de datos | 3.0.3 |
+| `scikit-learn` | Escalado, PCA, KMeans, métricas | 1.9.0 |
+| `umap-learn` | Reducción de dimensionalidad no lineal | 0.5.12 |
+| `matplotlib`, `seaborn` | Figuras estáticas del pipeline | — |
+| `country_converter` | Normalización país → ISO-3 | — |
+| `joblib` | Serialización de modelos | — |
+| `pyarrow` | Lectura/escritura Parquet | — |
+| `streamlit`, `plotly` | Dashboards interactivos | 1.58.0 / 6.8.0 |
+
+---
+
+## Ejecución del pipeline
+
+Coloca los CSV crudos en `data/raw/` (ver [Datos de entrada](#datos-de-entrada))
+y ejecuta **todo el pipeline** desde la raíz:
 
 ```bash
 python -m src.run_all
 ```
 
-Esto ejecuta, **en este orden**:
-
-1. **Fase 2 — Comprensión de los datos** · `data_understanding.run()` — EDA y calidad de los datos crudos.
-2. **Fase 3 — Preparación de los datos** · `data_preparation.run()` — limpieza (`DROP_COUNTRIES`), eliminación de fugas (`LEAKAGE_COLS`), agregación y construcción de features.
-3. **Fase 4 — Modelado** · `modeling.run()` — escalado, UMAP y clustering reproducible (`RANDOM_STATE`).
-4. **Fase 5 — Evaluación** · `evaluation.run()` — métricas e interpretación de los segmentos.
-
-> La **Fase 1 (Business Understanding)** es documental y corresponde al objetivo descrito arriba.
-
-Cada fase también puede ejecutarse de forma aislada, p. ej.:
+Esto produce, en orden, todos los artefactos intermedios, procesados, figuras,
+tablas y el informe final. Cada fase también puede ejecutarse de forma aislada:
 
 ```bash
-python -m src.data_preparation
+python -m src.data_acquisition   # 2a
+python -m src.cleaning           # 3a
+python -m src.features           # 3b
+python -m src.eda                # 2b
+python -m src.modeling           # 4
+python -m src.visualize          # 5
 ```
 
-Toda la configuración (rutas absolutas, `RANDOM_STATE`, columnas de fuga,
-features y transformaciones) está centralizada en
-[`src/config.py`](src/config.py) como **única fuente de verdad**.
+---
 
-### Dashboard interactivo (Streamlit)
+## Vector de características y transformaciones
 
-Tras ejecutar el pipeline (necesita `data/processed/master_labeled.parquet`),
-lanza el dashboard de segmentación arancelaria con:
+La unidad de análisis es el **producto** (`Product Card Id`): se agregan las
+órdenes limpias a **118 productos**. El vector tiene 4 variables numéricas + 1
+categórica → **7 dimensiones** tras one-hot.
+
+| Característica | Construcción | Transformación | Justificación |
+|---|---|---|---|
+| `Total_Sales_Volume` | `sum(Sales)` | `log1p` + StandardScaler | Cola larga de 3 órdenes de magnitud; sin log dominaría toda distancia |
+| `Avg_Tariff_Rate` | `mean(arancel AHS)` | RobustScaler | Outliers de países con aranceles extremos |
+| `Late_Delivery_Rate` | `mean(Late_delivery_risk)` | StandardScaler | Proporción [0,1] |
+| `Avg_Discount_Percent` | `mean(Order Item Discount Rate)` | StandardScaler | Proporción [0,1] |
+| `Market_Region_Dominant` | moda de `Market` | OneHotEncoder | Nominal sin orden natural |
+
+### Auditoría de fugas (*data leakage*)
+
+Cuatro columnas se **excluyen del vector** porque filtran información del
+objetivo. La exclusión se **verifica programáticamente** en cada ejecución
+(`cleaning.py::audit_leakage` falla si alguna aparece como feature) y se
+documenta en [`outputs/tables/leakage_audit.md`](outputs/tables/leakage_audit.md):
+
+| Columna | Razón |
+|---|---|
+| `Product Price` | Precio de etiqueta (revela el nivel de precio a descubrir) |
+| `Sales per customer` | Colinealidad con el volumen de ventas |
+| `Order Item Total` | Redundancia (combinación lineal de columnas existentes) |
+| `Order Profit Per Order` | Componente directo de la variable objetivo |
+
+---
+
+## Resultados principales
+
+### Colapso del margen
+
+![Colapso del margen](outputs/figures/eda_univariado.png)
+
+Al aplicar aranceles, la mediana del beneficio por orden **cae ~3.8 USD** y las
+órdenes en pérdida pasan de **18.7 % a 20.9 %**.
+
+### Estructura no lineal
+
+La correlación lineal arancel ↔ ganancia neta es **débil** (r = −0.16,
+r² = 2.6 %), pero el objetivo es multiplicativo por construcción. Esto justifica
+un espacio latente **no lineal** (UMAP) frente a métodos puramente lineales.
+
+| Selección de *k* | Proyección UMAP por clúster |
+|---|---|
+| ![Selección k](outputs/figures/cluster_selection.png) | ![UMAP](outputs/figures/proyeccion_umap.png) |
+
+### Cuatro segmentos de producto
+
+KMeans (k = 4, silueta = **0.286**) sobre los 118 productos:
+
+![Heatmap de clusters](outputs/figures/cluster_heatmap.png)
+
+| Clúster | n | Ventas (mediana) | Arancel | Retraso | Etiqueta de negocio |
+|---|---|---|---|---|---|
+| C0 | 14 | 2.05 M USD | 2.78 % | 55 % | Locomotoras de volumen (margen defendido) |
+| C1 | 54 | 21.8 K | **2.27 %** | 56 % | Rentables de arancel bajo (LATAM–Pacific Asia) |
+| C2 | 27 | 11.0 K | 3.06 % | 50 % | Margen comprimido por arancel (Europe) |
+| **C3** | 23 | 12.8 K | **3.25 %** | **60 %** | ⚠️ **FUGA DE MARGEN** (Europe): erosión 32.5 % |
+
+El segmento **C3** combina el arancel más alto, la peor tasa de retraso y el
+margen mínimo, perdiendo **32.5 %** de su beneficio bruto en aranceles. El
+informe completo —con interpretación gerencial y los 6 productos individuales en
+pérdida neta— se autogenera en [`reports/report.md`](reports/report.md).
+
+---
+
+## Dashboards interactivos
+
+El proyecto incluye **dos** dashboards (Streamlit + Plotly).
+
+### 1. Dashboard de 4 cuadrantes — nivel categoría (recomendado)
+
+Página única con cuatro cuadrantes enlazados (*data linking* total) sobre las
+**50 categorías** de producto.
+
+```bash
+# Paso 1: generar los CSV que el dashboard consume (a partir de cleaned.parquet)
+python -m src.export_dashboard_data
+# Paso 2: lanzar
+streamlit run src/dashboard.py
+```
+
+| Cuadrante | Contenido | Interacción |
+|---|---|---|
+| **Q1** Espacio Latente PCA | Scatter por categoría (color = riesgo logístico, tamaño = volumen, símbolo = clúster) | Click/lazo → Q2 |
+| **Q2** Ficha de detalle | Histogramas de ganancia base y días de envío (selección vs. clúster) + métricas | Reacciona a Q1 |
+| **Q3** Población general | Distribución por estado de entrega / modo / región / año | Click en barra → resalta Q1 |
+| **Q4** Simulador AHS | Beneficio teórico vs. neto por grupo, línea AHS, umbral de rentabilidad, tabla descargable | Controles propios |
+
+El *data linking* usa la **API nativa** de Streamlit
+(`st.plotly_chart(..., on_select="rerun")`), sin dependencias externas.
+
+> Los tres CSV (`dataco_merged.csv`, `feature_matrix.csv`, `embeddings_umap.csv`)
+> los genera `export_dashboard_data.py` agregando el dataset limpio a nivel
+> categoría; viven en `data/processed/` (regenerables).
+
+### 2. Dashboard simple — nivel producto
 
 ```bash
 streamlit run app.py
 ```
 
-Incluye: mapa de productos con toggle **PCA/UMAP** (hover por producto),
-filtros por mercado dominante y segmento, tabla de perfil de clusters con
-erosión arancelaria, y un **simulador what-if** que aplica una tasa AHS
-uniforme y recalcula el margen agregado
-(`Ganancia = Beneficio bruto − (tasa/100) × Ventas`).
+Mapa de productos con toggle **PCA/UMAP**, filtros por mercado y segmento, tabla
+de perfiles y un **simulador *what-if*** que aplica una tasa AHS uniforme y
+recalcula el margen agregado.
 
-> Inspirado en Nuttah, Holomsha, Algabroun & Linhares (2025), *Visual
-> Analytics for Global Supply Chain Decision-Making: A Tariff-Responsive
-> Tool*, IEEE IEEM (ver Referencias). Una alternativa más fiel al paper
-> (Flask + D3.js) es posible, pero implica mayor esfuerzo de desarrollo;
-> Streamlit + Plotly cubre la misma interacción analítica.
+> Ambos están inspirados en la herramienta *tariff-responsive* de Nuttah et al.
+> (2025, IEEE IEEM) — ver [Referencias](#referencias).
 
+---
+
+## Datos de entrada
+
+Colocar en `data/raw/` (no se versionan):
+
+| Archivo | Descripción | Fuente |
+|---|---|---|
+| `DataCoSupplyChainDataset.csv` | 180 519 órdenes de la cadena de suministro (encoding `latin-1`) | [Mendeley 8gx2fvg2k6](https://data.mendeley.com/datasets/8gx2fvg2k6/5) |
+| `tariffs_ahs.csv` | Tasa AHS *Simple Average* por `(partner_iso3, year)` | WITS / Banco Mundial |
+
+**Notas de integración** (resueltas en el pipeline):
+
+- El país de destino viene en **español**; se normaliza a ISO-3 con 80
+  *overrides* explícitos + `country_converter` (0 países sin mapear).
+- `tariffs_ahs.csv` usa **códigos legacy de WITS** (ROM, ZAR, SUD, MNT, SER)
+  que se normalizan a ISO-3 estándar.
+- **EE. UU.** (24 840 órdenes) no figura como *partner* en WITS → sus órdenes
+  quedan sin arancel y se descartan en la limpieza; **Cuba** solo tiene arancel
+  2018. Tras la limpieza quedan **151 951 órdenes** (84.2 % con arancel).
+
+---
+
+## Reproducibilidad y artefactos
+
+- **Semilla única**: `RANDOM_STATE = 42` en `config.py`, propagada a
+  StandardScaler/PCA/UMAP/KMeans. Re-ejecutar produce resultados idénticos.
+- **Idempotencia**: cada fase regenera sus salidas desde sus entradas (sin
+  estado acumulado).
+- **Artefactos generados** (`data/`, `models/` no se versionan; son regenerables):
+
+| Ruta | Contenido |
+|---|---|
+| `data/interim/merged.parquet` | 180 519 órdenes integradas con aranceles |
+| `data/interim/cleaned.parquet` | 151 951 órdenes limpias, 0 nulos |
+| `data/processed/master_table.parquet` | 118 productos (features + target) |
+| `data/processed/X_scaled.npy` | Matriz escalada 118×7 |
+| `data/processed/master_labeled.parquet` | + clúster + coordenadas PCA/UMAP |
+| `models/transformer.joblib` | `ColumnTransformer` ajustado |
+| `models/kmeans.joblib` | Modelo KMeans (k=4) |
+| `outputs/figures/*.png` | 7 figuras del pipeline |
+| `outputs/tables/*` | Auditoría de fugas, correlaciones, perfiles |
+| `reports/report.md` | Informe consolidado |
+
+---
+
+## Solución de problemas
+
+**`Fatal error in launcher: Unable to create process using '...python.exe'`**
+al ejecutar `streamlit.exe` o `pip.exe`.
+
+> Causa: el entorno virtual se creó cuando la carpeta tenía otro nombre (los
+> `.exe` de un venv incrustan la ruta absoluta a `python.exe` y **no son
+> reubicables**). Soluciones:
+>
+> ```powershell
+> # Inmediata: invocar vía el python del venv (sí funciona tras renombrar)
+> .\.venv\Scripts\python.exe -m streamlit run src/dashboard.py
+>
+> # Permanente: recrear el venv
+> Remove-Item -Recurse -Force .venv
+> python -m venv .venv
+> .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+> ```
+
+**`ModuleNotFoundError: No module named 'src'`** al ejecutar un módulo.
+
+> Ejecuta siempre desde la **raíz del proyecto** y con la sintaxis de módulo
+> (`python -m src.<fase>`), no `python src/<fase>.py`.
+
+---
+
+## Referencias
+
+> Nuttah, M. M., Holomsha, O., Algabroun, H., & Linhares, C. D. (2025).
+> *Visual Analytics for Global Supply Chain Decision-Making: A Tariff-Responsive
+> Tool for Managers and Policymakers.* 2025 IEEE International Conference on
+> Industrial Engineering and Engineering Management (IEEM), pp. 0445–0449.
+> [IEEE Xplore 11357572](https://ieeexplore.ieee.org/abstract/document/11357572)
+
+- Dataset DataCo: <https://data.mendeley.com/datasets/8gx2fvg2k6/5>
+- Aranceles AHS: World Integrated Trade Solution (WITS), Banco Mundial.
