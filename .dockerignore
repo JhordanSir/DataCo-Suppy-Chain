@@ -1,0 +1,39 @@
+# Entornos virtuales y caché de Python
+.venv/
+venv/
+env/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Control de versiones
+.git/
+.gitignore
+.gitattributes
+.claude/
+.antigravitycli/
+
+# Datos pesados NO necesarios en runtime (el dashboard solo usa data/processed/)
+data/raw/
+data/interim/
+
+# Artefactos del pipeline no usados por el dashboard
+models/
+outputs/
+reports/
+pdf/
+
+# Documentación y notas (no afectan el runtime)
+*.md
+preguntas.md
+plan.md
+
+# Configuración de despliegue / OS
+Dockerfile
+.dockerignore
+docker-compose.yml
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

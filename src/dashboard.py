@@ -178,9 +178,11 @@ def get_selected_categories(event) -> list[str]:
         sel = event.get("selection") or {}
         for p in sel.get("points", []):
             cd = p.get("customdata")
-            if cd:
+            # Solo cuentan los puntos con customdata categórica (str): así las
+            # trazas de texto/leyenda no contaminan la selección.
+            if cd and isinstance(cd[0], str):
                 cats.append(cd[0])
-            elif "x" in p:
+            elif not cd and isinstance(p.get("x"), str):
                 cats.append(p["x"])
     # Preserva orden, elimina duplicados.
     return list(dict.fromkeys(cats))
@@ -345,7 +347,7 @@ with row1_col1:
     with st.container(border=True):
         q_title("① Espacio Latente PCA — Perfil Logístico-Arancelario por Categoría")
 
-        sizes = minmax(emb["total_sales_volume_raw"], 12, 35)
+        sizes = minmax(emb["total_sales_volume_raw"], 10, 30)
         if highlight_categories:
             opac = np.where(emb["product_category"].isin(highlight_categories), 1.0, 0.15)
         else:
@@ -357,17 +359,50 @@ with row1_col1:
             emb["ganancia_neta_mean"], emb["ganancia_base_mean"], emb["perdida_arancel"],
         ])
 
+        # Subconjunto a ETIQUETAR: 50 rótulos a la vez se solapan, y "top por
+        # volumen" caen en el mismo cúmulo. Se rotulan con SEPARACIÓN ESPACIAL:
+        # siempre las seleccionadas y las de mayor pérdida (rojo); el resto se
+        # añade por importancia solo si está lo bastante lejos de las ya
+        # rotuladas. La identidad completa está siempre en el hover.
+        worst = list(emb.nlargest(3, "perdida_arancel")["product_category"])
+        selected_now = st.session_state.get("selected_categories", [])
+        forced = list(dict.fromkeys(list(selected_now) + worst))
+        extra_pool = list(highlight_categories) + list(
+            emb.sort_values("total_sales_volume_raw", ascending=False)["product_category"]
+        )
+        _xy = emb.set_index("product_category")[["pca_x", "pca_y"]]
+        _min_sep = 0.10 * max(emb["pca_x"].max() - emb["pca_x"].min(),
+                              emb["pca_y"].max() - emb["pca_y"].min())
+
+        def _far_enough(cat: str, chosen: list[str]) -> bool:
+            x, y = _xy.loc[cat]
+            return all(
+                (x - _xy.loc[c, "pca_x"]) ** 2 + (y - _xy.loc[c, "pca_y"]) ** 2
+                >= _min_sep ** 2 for c in chosen
+            )
+
+        chosen_labels = list(dict.fromkeys(forced))
+        for _cat in extra_pool:
+            if len(chosen_labels) >= 9:
+                break
+            if _cat not in chosen_labels and _far_enough(_cat, chosen_labels):
+                chosen_labels.append(_cat)
+        lab = emb[emb["product_category"].isin(chosen_labels)].copy()
+        worst_set = set(worst)
+        lab_colors = [RED if c in worst_set else "#E8E8E8" for c in lab["product_category"]]
+
         fig1 = go.Figure()
+        # Traza principal: SOLO marcadores. La identidad va en el tooltip.
         fig1.add_trace(go.Scatter(
-            x=emb["pca_x"], y=emb["pca_y"], mode="markers+text",
-            text=emb["product_category"], textposition="top center",
-            textfont=dict(size=9, color="#B8B8C8"),
+            x=emb["pca_x"], y=emb["pca_y"], mode="markers",
             marker=dict(
                 size=sizes, symbol=symbols, opacity=opac,
                 color=emb["late_delivery_rate_raw"], colorscale="RdYlGn_r",
                 cmin=0.3, cmax=0.75, line=dict(width=0.6, color="#0F1117"),
-                colorbar=dict(title=dict(text="Riesgo Logístico<br>(Entrega Tardía)",
-                                         font=dict(size=10)), thickness=12),
+                colorbar=dict(
+                    title=dict(text="Riesgo Logístico<br>(Entrega Tardía)", font=dict(size=10)),
+                    thickness=12, len=0.72, y=0.40, yanchor="middle", tickfont=dict(size=9),
+                ),
             ),
             customdata=customdata,
             hovertemplate=(
@@ -381,29 +416,37 @@ with row1_col1:
             ),
             showlegend=False,
         ))
-        # Leyenda manual de simbolos por cluster.
+        # Traza de texto: solo el subconjunto rotulable (rojo = mayor pérdida).
+        fig1.add_trace(go.Scatter(
+            x=lab["pca_x"], y=lab["pca_y"], mode="text",
+            text=lab["product_category"], textposition="top center",
+            textfont=dict(size=10, color=lab_colors),
+            hoverinfo="skip", showlegend=False,
+        ))
+        # Leyenda manual de símbolos por clúster (horizontal, arriba).
         for c in sorted(emb["cluster_km"].unique()):
             fig1.add_trace(go.Scatter(
                 x=[None], y=[None], mode="markers", name=f"Clúster {c}",
-                marker=dict(symbol=SYMBOLS[int(c) % len(SYMBOLS)], size=10, color="#888"),
+                marker=dict(symbol=SYMBOLS[int(c) % len(SYMBOLS)], size=11,
+                            color="#CBD5E1", line=dict(width=0.6, color="#0F1117")),
             ))
-        # Anotacion ⚠ en las 3 categorias de mayor perdida por arancel.
-        for _, r in emb.nlargest(3, "perdida_arancel").iterrows():
-            fig1.add_annotation(
-                x=r["pca_x"], y=r["pca_y"], text="⚠ Mayor Pérdida",
-                showarrow=True, arrowhead=2, arrowcolor=RED, arrowwidth=1.5,
-                ax=18, ay=-26, font=dict(color=RED, size=9),
-            )
+        # Varianza explicada (abajo-izquierda, lejos de la colorbar).
         fig1.add_annotation(
-            xref="paper", yref="paper", x=0.99, y=0.01, xanchor="right", yanchor="bottom",
-            text=(f"PC1 explica {var_ratio[0]*100:.1f}% | PC2 explica "
-                  f"{var_ratio[1]*100:.1f}% | Total: {sum(var_ratio)*100:.1f}%"),
-            showarrow=False, font=dict(size=9, color="#8A8A9A"),
-            bgcolor="rgba(15,17,23,0.7)",
+            xref="paper", yref="paper", x=0.01, y=0.01, xanchor="left", yanchor="bottom",
+            text=(f"PC1 {var_ratio[0]*100:.1f}% · PC2 {var_ratio[1]*100:.1f}% · "
+                  f"Total {sum(var_ratio)*100:.1f}%"),
+            showarrow=False, font=dict(size=9, color="#9AA0B0"),
+            bgcolor="rgba(15,17,23,0.75)", borderpad=3,
         )
         fig1.update_xaxes(title_text=f"PC1 ({var_ratio[0]*100:.1f}% varianza)")
         fig1.update_yaxes(title_text=f"PC2 ({var_ratio[1]*100:.1f}% varianza)")
-        style_fig(fig1, height=430)
+        style_fig(fig1, height=500)
+        fig1.update_layout(
+            margin=dict(t=58, l=10, r=10, b=10),
+            legend=dict(orientation="h", yanchor="bottom", y=1.03, x=0, xanchor="left",
+                        bgcolor="rgba(26,28,42,0.85)", bordercolor="#2D2D3D",
+                        borderwidth=1, font=dict(size=11)),
+        )
 
         event_q1 = st.plotly_chart(
             fig1, key="q1_chart", on_select="rerun", selection_mode=("points", "lasso", "box"),
@@ -416,6 +459,12 @@ with row1_col1:
             st.caption(
                 f"🔗 Resaltando **{len(highlight_categories)} categorías** con alta "
                 f"incidencia de «{q3_value}» (desde Q3) en el espacio latente."
+            )
+        else:
+            st.caption(
+                "🏷️ Se rotulan solo las categorías clave (mayor volumen y, en "
+                "rojo, mayor pérdida arancelaria). **Pasa el cursor** sobre "
+                "cualquier punto para ver su nombre y perfil completo."
             )
 
 selected_categories = st.session_state["selected_categories"]
