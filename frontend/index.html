@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMLLAP · Pass-through arancelario (D3)</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">🌐 AMLLAP — <span class="accent">Resiliencia / Pass-through Arancelario</span></div>
+    <div id="meta" class="meta">cargando…</div>
+  </header>
+
+  <main class="grid">
+    <!-- Q1: Espacio latente -->
+    <section class="quad" id="q1">
+      <h2>① Espacio Latente (MinMax 0–1) — color = vulnerabilidad, símbolo = clúster</h2>
+      <div class="ctrl" id="q1-ctrl">
+        <span>Proyección:</span>
+        <label><input type="radio" name="proj" value="umap" checked /> UMAP</label>
+        <label><input type="radio" name="proj" value="pca" /> PCA</label>
+        <span id="q1-sep" class="sep"></span>
+      </div>
+      <div class="plot"><svg id="q1-svg"></svg></div>
+      <div class="caption" id="q1-cap">Clic en un punto: resalta sus vecinos KNN y abre su ficha. Compara PCA vs UMAP: con UMAP los puntos se separan; con PCA tienden a solaparse.</div>
+    </section>
+
+    <!-- Q2: Ficha de detalle -->
+    <section class="quad" id="q2">
+      <h2>② Ficha de Detalle — celda producto×mercado vs. clúster</h2>
+      <div id="q2-body" class="detail">Selecciona una celda en el Espacio Latente →</div>
+    </section>
+
+    <!-- Q3: Poblacion general -->
+    <section class="quad" id="q3">
+      <h2>③ Población General — clic en una barra resalta el Espacio Latente (linqueo inverso)</h2>
+      <div class="ctrl" id="q3-ctrl">
+        <label><input type="radio" name="popvar" value="market" checked /> Mercado</label>
+        <label><input type="radio" name="popvar" value="cluster" /> Clúster</label>
+        <label><input type="radio" name="popvar" value="tariff" /> Arancel</label>
+        <label><input type="radio" name="popvar" value="vulnerability" /> Vulnerabilidad</label>
+      </div>
+      <div class="plot"><svg id="q3-svg"></svg></div>
+      <div class="caption" id="q3-cap"></div>
+    </section>
+
+    <!-- Q4: Simulador de traspaso phi -->
+    <section class="quad" id="q4">
+      <h2>④ Simulador de Traspaso φ — precio efectivo vs. absorción en margen</h2>
+      <div class="ctrl" id="q4-ctrl">
+        <label class="slider">φ traspaso: <span id="phi-val">0%</span>
+          <input type="range" id="phi" min="0" max="100" step="5" value="0" />
+        </label>
+        <label class="slider">Tasa AHS: <span id="rate-val">3.0%</span>
+          <input type="range" id="rate" min="0" max="10" step="0.1" value="3" />
+        </label>
+        <label class="chk"><input type="checkbox" id="useReal" checked /> usar arancel real por celda</label>
+        <label class="sel">Agrupar:
+          <select id="group">
+            <option value="market">Mercado</option>
+            <option value="cluster">Clúster</option>
+            <option value="product">Producto</option>
+          </select>
+        </label>
+      </div>
+      <div class="plot"><svg id="q4-svg"></svg></div>
+      <div class="caption" id="q4-cap"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

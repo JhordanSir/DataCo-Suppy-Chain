@@ -46,7 +46,7 @@ def load_master_labeled() -> pd.DataFrame:
 def compute_profiles(master: pd.DataFrame) -> pd.DataFrame:
     """Media de cada feature original por cluster + metricas derivadas."""
     prof = master.groupby("cluster")[PROFILE_COLS].mean()
-    prof.insert(0, "n_productos", master.groupby("cluster").size())
+    prof.insert(0, "n_celdas", master.groupby("cluster").size())
     prof["Margen_Pct"] = 100.0 * prof[TARGET_COL] / prof["Total_Sales_Volume"]
     prof["Mercado_Dominante"] = master.groupby("cluster")[
         "Market_Region_Dominant"
@@ -58,17 +58,16 @@ def compute_tariff_erosion(master: pd.DataFrame) -> pd.Series:
     """% del beneficio bruto que se pierde por aranceles, por cluster.
 
     erosion = 100 * (beneficio_sin_arancel - ganancia_neta) / beneficio_sin_arancel
-    Requiere re-agregar el beneficio bruto por producto desde cleaned.parquet.
+
+    Usa el beneficio bruto ya agregado por celda (Gross_Profit_Total), sumado
+    por cluster: equivale al escenario de traspaso phi=0 (absorcion total).
     """
-    orders = pd.read_parquet(
-        config.CLEANED_INTERIM,
-        columns=["Product Card Id", "Order Profit Per Order"],
+    agg = master.groupby("cluster")[["Gross_Profit_Total", TARGET_COL]].sum()
+    return (
+        100.0
+        * (agg["Gross_Profit_Total"] - agg[TARGET_COL])
+        / agg["Gross_Profit_Total"]
     )
-    gross = orders.groupby("Product Card Id")["Order Profit Per Order"].sum()
-    tmp = master.set_index("Product Card Id")
-    tmp["gross_profit"] = gross
-    agg = tmp.groupby("cluster")[["gross_profit", TARGET_COL]].sum()
-    return 100.0 * (agg["gross_profit"] - agg[TARGET_COL]) / agg["gross_profit"]
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +141,7 @@ def plot_cluster_heatmap(prof: pd.DataFrame, labels: dict[int, str]) -> None:
         annot_kws={"fontsize": 12},
     )
     ax.set_yticklabels(
-        [f"C{c} - {labels[c]}\n(n={prof.loc[c, 'n_productos']})"
+        [f"C{c} - {labels[c]}\n(n={prof.loc[c, 'n_celdas']})"
          for c in prof.index],
         rotation=0, fontsize=10,
     )
@@ -180,6 +179,9 @@ def _md_table(df: pd.DataFrame, float_fmt: str = "{:,.2f}") -> str:
 def _pipeline_stats() -> dict:
     """Metricas del pipeline para incrustar en el informe (recalculadas)."""
     import pyarrow.parquet as pq
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from sklearn.decomposition import PCA
+    from sklearn.metrics import adjusted_rand_score
 
     merged_rows = pq.ParquetFile(config.MERGED_INTERIM).metadata.num_rows
     cleaned_rows = pq.ParquetFile(config.CLEANED_INTERIM).metadata.num_rows
@@ -193,13 +195,28 @@ def _pipeline_stats() -> dict:
     X = np.load(config.X_SCALED_NPY)
     master = load_master_labeled()
     sil = silhouette_score(X, master["cluster"])
+
+    # Varianza PCA(2) y ARI (KMeans vs Ward) recalculados -> sin literales
+    # obsoletos en el informe (se regeneran con cada ejecucion).
+    pca_var = PCA(n_components=2, random_state=config.RANDOM_STATE).fit(
+        X
+    ).explained_variance_ratio_
+    k = int(master["cluster"].nunique())
+    hier = fcluster(linkage(X, method="ward"), t=k, criterion="maxclust")
+    ari = adjusted_rand_score(master["cluster"], hier)
     return {
         "merged_rows": merged_rows,
         "cleaned_rows": cleaned_rows,
         "pct_match": pct_match,
         "r_tariff": r_tariff,
         "silhouette": sil,
-        "n_products": len(master),
+        "n_cells": len(master),
+        "n_products": int(master["Product Card Id"].nunique()),
+        "pca1": pca_var[0],
+        "pca2": pca_var[1],
+        "pca_sum": pca_var.sum(),
+        "ari": ari,
+        "k": k,
     }
 
 
@@ -213,16 +230,17 @@ def build_report(
     """Escribe reports/report.md consolidando todo el proyecto."""
     s = _pipeline_stats()
     fig = "../outputs/figures"
+    min_orders = config.MIN_ORDERS_PER_CELL
 
     tabla = prof.reset_index()[
-        ["cluster", "n_productos", "Mercado_Dominante"] + PROFILE_COLS
+        ["cluster", "n_celdas", "Mercado_Dominante"] + PROFILE_COLS
         + ["Margen_Pct"]
     ].copy()
     tabla["Erosion_Arancelaria_Pct"] = tabla["cluster"].map(erosion)
     tabla["Etiqueta de negocio"] = tabla["cluster"].map(labels)
 
     neg_tabla = negativos[
-        ["Product Name", "cluster", "Total_Sales_Volume", TARGET_COL]
+        ["Product Name", "Market", "cluster", "Total_Sales_Volume", TARGET_COL]
     ].copy()
 
     md = f"""# Segmentación de productos bajo presión arancelaria
@@ -235,25 +253,28 @@ de los artefactos del pipeline.*
 
 ## 1. Resumen
 
-Se segmentaron **{s['n_products']} productos** del catálogo de DataCo según su
-comportamiento comercial-arancelario, integrando {s['merged_rows']:,} órdenes
-(2015–2018) con los aranceles AHS de WITS por país destino y año. Un espacio de
-7 features (4 numéricas + mercado dominante en one-hot) proyectado con UMAP y
-agrupado con K-Means (k=4) produce cuatro segmentos interpretables. El segmento
+Se segmentaron **{s['n_cells']} celdas producto×mercado** ({s['n_products']}
+productos distintos) del catálogo de DataCo según su comportamiento
+comercial-arancelario, integrando {s['merged_rows']:,} órdenes (2015–2018) con
+los aranceles AHS de WITS por país destino y año. El espacio de features
+(4 numéricas + mercado en one-hot) proyectado con UMAP y agrupado con K-Means
+(k={s['k']}) produce segmentos interpretables. El segmento
 **C{leak} — {labels[leak]}** concentra la mayor erosión del margen
 ({erosion[leak]:.1f} % del beneficio bruto se pierde en aranceles).
 
 ## 2. Problema y objetivos
 
-Los aranceles erosionan el margen de forma desigual entre productos: el mismo
-catálogo enfrenta tasas distintas según el país destino. El objetivo es
-**descubrir segmentos de productos accionables** —no observables a simple
-vista— que permitan priorizar decisiones de pricing, sourcing y logística:
+Cuantificar y predecir cómo un shock arancelario se propaga al precio efectivo y
+al margen, identificando qué segmentos **producto×mercado** son más vulnerables
+y estimando la magnitud del traspaso (pass-through completo vs. absorción en
+margen). El mismo catálogo enfrenta tasas distintas según el mercado destino:
 
 1. Integrar las órdenes con la tasa arancelaria efectiva (AHS) por destino-año.
 2. Construir una variable objetivo: `Ganancia_Neta_Arancelaria =
-   Order Profit Per Order − (Avg_Tariff_Rate/100) × Sales`.
-3. Segmentar productos en un espacio latente no lineal y perfilar cada segmento.
+   Order Profit Per Order − (Avg_Tariff_Rate/100) × Sales`, y el **precio
+   efectivo realizado** `Precio_Efectivo = Sales / Order Item Quantity`.
+3. Segmentar celdas producto×mercado en un espacio latente no lineal, perfilar
+   cada segmento y cuantificar la absorción bajo escenarios de traspaso φ.
 
 ## 3. Preparación de datos
 
@@ -273,7 +294,8 @@ programáticamente en cada ejecución.
 
 ## 4. Feature engineering
 
-Agregación a nivel producto ({s['n_products']} filas) y transformaciones:
+Agregación a nivel **celda producto×mercado** ({s['n_cells']} filas, umbral
+≥ {min_orders} órdenes/celda) y transformaciones:
 
 | Feature | Construcción | Transformación |
 |---|---|---|
@@ -281,9 +303,12 @@ Agregación a nivel producto ({s['n_products']} filas) y transformaciones:
 | Avg_Tariff_Rate | mean(arancel AHS) | RobustScaler |
 | Late_Delivery_Rate | mean(Late_delivery_risk) | StandardScaler |
 | Avg_Discount_Percent | mean(Order Item Discount Rate) | StandardScaler |
-| Market_Region_Dominant | moda(Market) | OneHotEncoder |
+| Market_Region_Dominant | mercado de la celda | OneHotEncoder |
 
-Resultado: matriz `X_scaled` de {s['n_products']}×7
+Además se computa el **precio efectivo realizado**
+`Precio_Efectivo = sum(Sales)/sum(Order Item Quantity)` como capa descriptiva y
+base de los escenarios de traspaso (no entra al vector de features).
+Resultado: matriz `X_scaled` de {s['n_cells']} filas
 (`data/processed/X_scaled.npy`, transformador en `models/transformer.joblib`).
 
 ## 5. Análisis exploratorio
@@ -311,22 +336,22 @@ relación lineal marginal es justamente lo que motiva un espacio latente
 
 ![Selección de k]({fig}/cluster_selection.png)
 
-Se evaluó k=2..8 con codo y silueta. La mejor silueta alternativa (k=8) no
-supera claramente a k=4 (margen 0.046 < 0.10), por lo que se mantiene **k=4**,
-coherente con la literatura del dominio.
+Se evaluó k=2..8 con codo y silueta. Ninguna silueta alternativa supera
+claramente a k={s['k']} (margen < {config.SILHOUETTE_CLEAR_MARGIN}), por lo que
+se mantiene **k={s['k']}**, coherente con la literatura del dominio.
 
 ### 6.2 Clustering y validación
 
 ![Dendrograma]({fig}/dendrograma.png)
 
-K-Means (k=4, semilla 42) alcanza **silueta = {s['silhouette']:.3f}**. La
-validación jerárquica (Ward) coincide en el segmento de mega-volumen y discrepa
-parcialmente en los límites intermedios (ARI = 0.286): los segmentos centrales
-comparten frontera, lo que es esperable con silueta moderada.
+K-Means (k={s['k']}, semilla 42) alcanza **silueta = {s['silhouette']:.3f}**. La
+validación jerárquica (Ward) concuerda con KMeans en
+**ARI = {s['ari']:.3f}**: los segmentos centrales comparten frontera, lo que es
+esperable con silueta moderada.
 
 ### 6.3 Proyecciones
 
-| PCA (lineal, 53.3 % var.) | UMAP (no lineal) |
+| PCA (lineal, {s['pca_sum']:.1%} var.) | UMAP (no lineal) |
 |---|---|
 | ![PCA]({fig}/proyeccion_pca.png) | ![UMAP]({fig}/proyeccion_umap.png) |
 
@@ -349,8 +374,8 @@ estructura no lineal anticipada en el EDA.
   rutas/incoterms, revisar pricing por destino o reasignar sourcing.
 - Ningún cluster presenta ganancia neta **media** negativa; el arquetipo
   "alto volumen + ganancia negativa" no aparece a nivel de segmento. Sí existen
-  **{len(negativos)} productos individuales** en pérdida neta (tabla abajo),
-  concentrados en los segmentos de arancel alto.
+  **{len(negativos)} celdas producto×mercado individuales** en pérdida neta
+  (tabla abajo), concentradas en los segmentos de arancel alto.
 - **Locomotoras de volumen**: pocos productos concentran ventas 2 órdenes de
   magnitud mayores; su margen está defendido, pero por su escala cualquier
   cambio arancelario tiene impacto absoluto desproporcionado → monitoreo
@@ -359,7 +384,7 @@ estructura no lineal anticipada en el EDA.
   (LATAM–Pacific Asia). Espacio natural para crecer volumen sin fricción
   arancelaria.
 
-### Productos individuales con ganancia neta negativa
+### Celdas producto×mercado con ganancia neta negativa
 
 {_md_table(neg_tabla.round(2))}
 
@@ -381,9 +406,17 @@ artefactos quedan auditados (fugas, transformaciones, perfiles).
    tasas dentro de cada país.
 3. EE. UU. (24,840 órdenes) quedó fuera por ausencia de datos de socio en WITS;
    Cuba solo dispone de arancel 2018.
-4. Silueta moderada (0.286) y ARI 0.286: las fronteras entre segmentos
-   intermedios son difusas; las etiquetas deben leerse como arquetipos, no como
-   particiones duras.
+4. Silueta moderada ({s['silhouette']:.3f}) y ARI {s['ari']:.3f}: las fronteras
+   entre segmentos intermedios son difusas; las etiquetas deben leerse como
+   arquetipos, no como particiones duras.
+5. **Traspaso por escenarios, no causal**: el pass-through se explora con
+   escenarios paramétricos φ (precio efectivo vs. absorción en margen); no se
+   estima un coeficiente β causal ni un modelo supervisado de predicción, y no
+   se modela la elasticidad de la demanda (φ=1 sube el precio sin reducir
+   volumen). Queda como trabajo futuro.
+6. **Celdas con poco soporte**: celdas con menos de {min_orders} órdenes se
+   descartan; los productos que sólo venden en un mercado aportan una única
+   celda.
 """
     config.REPORT_MD.write_text(md, encoding="utf-8")
 
@@ -417,10 +450,10 @@ def run() -> pd.DataFrame:
 
     negativos = master.loc[
         master[TARGET_COL] < 0,
-        ["Product Name", "cluster", "Total_Sales_Volume", TARGET_COL],
+        ["Product Name", "Market", "cluster", "Total_Sales_Volume", TARGET_COL],
     ].sort_values(TARGET_COL)
-    print(f"    Productos con ganancia neta negativa: {len(negativos)} "
-          f"(clusters {sorted(negativos['cluster'].unique())})")
+    print(f"    Celdas producto x mercado con ganancia neta negativa: "
+          f"{len(negativos)} (clusters {sorted(negativos['cluster'].unique())})")
 
     build_report(prof, labels, leak, erosion, negativos)
     print(f"\n[4] Informe                : {config.REPORT_MD}")

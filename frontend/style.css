@@ -1,0 +1,94 @@
+:root {
+  --bg: #0f1117;
+  --panel: #1a1c2a;
+  --grid: #2d2d3d;
+  --fg: #e8e8e8;
+  --muted: #8a8a9a;
+  --accent: #2e5fa3;
+  --gold: #e8d44d;
+  --green: #27ae60;
+  --red: #e74c3c;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+}
+
+#topbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--grid);
+}
+.brand { font-size: 18px; font-weight: bold; }
+.accent { color: var(--accent); }
+.meta { color: var(--muted); font-size: 12px; }
+
+/* Pantalla única: 4 cuadrantes, sin pestañas */
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+  padding: 8px;
+  height: calc(100vh - 46px);
+}
+
+.quad {
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.quad h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: bold;
+}
+.plot { flex: 1; min-height: 0; }
+.plot svg { width: 100%; height: 100%; }
+
+.caption { color: var(--muted); font-size: 11px; margin-top: 4px; min-height: 14px; }
+
+.ctrl { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 6px; }
+.ctrl label { color: var(--fg); font-size: 12px; }
+.ctrl .slider { display: inline-flex; align-items: center; gap: 6px; }
+.ctrl input[type="range"] { vertical-align: middle; }
+.ctrl select { background: var(--bg); color: var(--fg); border: 1px solid var(--grid); border-radius: 4px; }
+
+/* Q2 ficha */
+.detail { overflow: auto; font-size: 12.5px; }
+.detail .big { font-size: 15px; font-weight: bold; }
+.detail .leak { color: var(--red); font-weight: bold; }
+.detail table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.detail td { padding: 2px 6px; border-bottom: 1px solid var(--grid); }
+.detail td.k { color: var(--muted); }
+.detail td.v { text-align: right; }
+.detail .knn { margin-top: 6px; color: var(--muted); }
+.detail .chip { display: inline-block; background: var(--bg); border: 1px solid var(--grid);
+  border-radius: 10px; padding: 1px 8px; margin: 2px 3px 0 0; color: var(--gold); }
+
+/* tooltips / ejes */
+.axis text { fill: var(--muted); font-size: 10px; }
+.axis line, .axis path { stroke: var(--grid); }
+.tip {
+  position: absolute; pointer-events: none; background: rgba(15,17,23,0.95);
+  border: 1px solid var(--grid); border-radius: 4px; padding: 6px 8px;
+  font-size: 11px; color: var(--fg); max-width: 240px; z-index: 10; opacity: 0;
+}
+.sep { font-size: 11px; color: var(--muted); }
+.bar { cursor: pointer; }
+.bar:hover { opacity: 0.85; }
+.pt { cursor: pointer; }

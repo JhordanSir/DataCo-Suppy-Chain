@@ -163,11 +163,12 @@ def hierarchical_validation(X: np.ndarray, kmeans_labels: np.ndarray, k: int) ->
     ax.axhline(threshold, color="#e76f51", linestyle="--", linewidth=1.5,
                label=f"corte en k={k}")
     ax.set_title(
-        f"Validacion jerarquica (Ward): dendrograma de los 118 productos\n"
+        f"Validacion jerarquica (Ward): dendrograma de {len(kmeans_labels)} "
+        f"celdas producto x mercado\n"
         f"Concordancia con KMeans (ARI): {ari:.3f}"
     )
     ax.set_ylabel("Distancia de Ward")
-    ax.set_xlabel("Productos")
+    ax.set_xlabel("Celdas producto x mercado")
     ax.legend(fontsize=11)
     fig.tight_layout()
     fig.savefig(config.DENDROGRAMA_PNG, dpi=150, bbox_inches="tight")
@@ -258,7 +259,7 @@ def run() -> pd.DataFrame:
     print(f"Silhouette score final     : {sil_final:.3f}")
     print("Tamano de cada cluster:")
     for c, n in master["cluster"].value_counts().sort_index().items():
-        print(f"  cluster {c}: {n} productos")
+        print(f"  cluster {c}: {n} celdas producto x mercado")
     return master
 
 

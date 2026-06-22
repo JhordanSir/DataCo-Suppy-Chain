@@ -2,12 +2,17 @@
 CRISP-DM - Fase 3 (parte 2): Ingenieria de features (Feature Engineering).
 
 Parte de `data/interim/cleaned.parquet` (nivel orden) y produce el dataset
-analitico a nivel PRODUCTO:
+analitico a nivel CELDA PRODUCTO x MERCADO (Product Card Id x Market):
 
   - data/processed/master_table.parquet : tabla agregada legible (1 fila
-    por producto, con etiquetas y target para EDA/evaluacion).
+    por celda producto x mercado, con etiquetas, precio efectivo y target
+    para EDA/evaluacion).
   - data/processed/X_scaled.npy         : matriz de features escalada.
   - models/transformer.joblib           : ColumnTransformer ajustado.
+
+El mismo producto enfrenta tasas arancelarias distintas segun el mercado, por
+lo que la unidad de analisis es la celda producto x mercado. Las celdas con
+menos de config.MIN_ORDERS_PER_CELL ordenes se descartan (soporte insuficiente).
 
 Las transformaciones por variable estan documentadas en config.TRANSFORMS;
 este modulo las implementa de forma EXACTA.
@@ -34,37 +39,50 @@ from src import config
 
 ID_COL = "Product Card Id"
 NAME_COL = "Product Name"
+MARKET_COL = "Market"
 TARGET_COL = "Ganancia_Neta_Arancelaria"
 
 
 # ---------------------------------------------------------------------------
-# Agregacion a nivel producto
+# Agregacion a nivel celda producto x mercado
 # ---------------------------------------------------------------------------
-def _mode(series: pd.Series) -> object:
-    """Moda determinista: ante empate, pd.Series.mode() ordena los valores."""
-    return series.mode().iat[0]
-
-
 def build_master_table(df: pd.DataFrame) -> pd.DataFrame:
-    """Agrega el dataset de ordenes a nivel producto (1 fila por producto)."""
+    """Agrega las ordenes a nivel celda producto x mercado.
+
+    Una fila por (Product Card Id x Market). Calcula el precio efectivo
+    realizado (Sales/Quantity) como capa descriptiva y filtra las celdas con
+    menos de config.MIN_ORDERS_PER_CELL ordenes (soporte insuficiente).
+    """
     master = (
-        df.groupby(ID_COL)
+        df.groupby([ID_COL, MARKET_COL])
         .agg(
             **{
                 NAME_COL: (NAME_COL, "first"),
                 "Total_Sales_Volume": ("Sales", "sum"),
+                "Total_Quantity": ("Order Item Quantity", "sum"),
                 "Avg_Tariff_Rate": ("Avg_Tariff_Rate", "mean"),
                 "Late_Delivery_Rate": ("Late_delivery_risk", "mean"),
                 "Avg_Discount_Percent": ("Order Item Discount Rate", "mean"),
-                "Market_Region_Dominant": ("Market", _mode),
                 TARGET_COL: (TARGET_COL, "sum"),  # solo para EDA/evaluacion
-                # Beneficio bruto (sin aranceles): necesario para el
-                # simulador what-if del dashboard. NO es feature.
+                # Beneficio bruto (sin aranceles): base de los escenarios de
+                # traspaso phi del simulador. NO es feature.
                 "Gross_Profit_Total": ("Order Profit Per Order", "sum"),
+                "N_Ordenes": ("Sales", "size"),
             }
         )
         .reset_index()
     )
+    # A nivel celda el mercado dominante es el propio mercado de la celda.
+    master["Market_Region_Dominant"] = master[MARKET_COL]
+    # Precio efectivo realizado (descriptivo / escenarios; NO feature).
+    master["Precio_Efectivo"] = (
+        master["Total_Sales_Volume"]
+        / master["Total_Quantity"].replace(0, np.nan)
+    )
+    # Umbral de soporte: descarta celdas con muy pocas ordenes.
+    master = master.loc[
+        master["N_Ordenes"] >= config.MIN_ORDERS_PER_CELL
+    ].reset_index(drop=True)
     return master
 
 
@@ -79,8 +97,13 @@ def validate_master_table(master: pd.DataFrame) -> None:
     missing = [c for c in expected if c not in master.columns]
     if missing:
         raise ValueError(f"master_table sin columnas esperadas: {missing}")
-    if master[ID_COL].duplicated().any():
-        raise ValueError("master_table con productos duplicados.")
+    if master[[ID_COL, MARKET_COL]].duplicated().any():
+        raise ValueError("master_table con celdas producto x mercado duplicadas.")
+    if master.empty:
+        raise ValueError(
+            "master_table vacia: MIN_ORDERS_PER_CELL "
+            f"({config.MIN_ORDERS_PER_CELL}) descarta todas las celdas; bajalo."
+        )
     feature_cols = config.FEATURE_NUMERIC + config.FEATURE_CATEGORICAL
     if master[feature_cols].isna().any().any():
         raise ValueError("master_table con nulos en columnas de features.")
@@ -156,7 +179,9 @@ def run() -> pd.DataFrame:
     X, transformer, feature_names = fit_transform_features(master)
     save_artifacts(master, X, transformer)
 
-    print(f"Productos (filas master)   : {len(master):,}")
+    print(f"Celdas producto x mercado  : {len(master):,} "
+          f"(umbral >= {config.MIN_ORDERS_PER_CELL} ordenes/celda)")
+    print(f"Productos distintos        : {master[ID_COL].nunique():,}")
     print(f"Shape de X_scaled          : {X.shape}")
     print(f"Columnas tras transformar  : {len(feature_names)}")
     for name in feature_names:
