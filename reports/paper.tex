@@ -1,0 +1,244 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{cite}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,breaklinks=true]{hyperref}
+
+\begin{document}
+
+\title{Cuantificación visual del traspaso arancelario (\emph{pass-through})
+en cadenas de suministro: un análisis producto$\times$mercado sobre DataCo
+y aranceles AHS de WITS}
+
+\author{
+\IEEEauthorblockN{Jhordan Huamani Huamani}
+\IEEEauthorblockA{[Afiliación]\\
+jhuamanih@ulasalle.edu.pe}
+\and
+\IEEEauthorblockN{Miguel Flores Leon}
+\IEEEauthorblockA{[Afiliación]\\
+mfloresl@ulasalle.edu.pe}
+}
+
+\maketitle
+
+\begin{abstract}
+Los aranceles erosionan el margen de las cadenas de suministro de forma
+heterogénea: un mismo producto enfrenta tasas distintas según el mercado de
+destino, y el costo adicional puede absorberse en el margen o trasladarse al
+precio efectivo (\emph{pass-through}). Este trabajo presenta un esquema de
+analítica visual que integra 180\,519 órdenes del conjunto \emph{DataCo Smart
+Supply Chain}~\cite{constante2019} con la tasa arancelaria efectiva AHS del
+Banco Mundial~\cite{wits}, adopta la celda producto$\times$mercado como unidad
+de análisis, y combina reducción de dimensionalidad (PCA~\cite{jolliffe2002} y
+UMAP~\cite{mcinnes2018}), segmentación (K-means~\cite{macqueen1967}), validación
+por vecindad (KNN~\cite{cover1967}) y escenarios paramétricos de traspaso
+($\varphi$). El resultado es una herramienta interactiva de pantalla única
+(\emph{back-end} FastAPI + \emph{front-end} D3.js~\cite{bostock2011}) que
+identifica los segmentos producto$\times$mercado más vulnerables y cuantifica
+la magnitud del traspaso frente a la absorción, soportando decisiones de
+\emph{pricing}, \emph{sourcing} y logística.
+\end{abstract}
+
+\begin{IEEEkeywords}
+analítica visual, pass-through arancelario, cadena de suministro, reducción de
+dimensionalidad, clustering, D3.js.
+\end{IEEEkeywords}
+
+\section{Introducción}
+
+% ---------------------------------------------------------------------------
+% CONTEXTO
+% ---------------------------------------------------------------------------
+Las cadenas de suministro globales operan bajo una creciente incertidumbre de
+política comercial. Los aranceles, impuestos que un país aplica a los bienes
+importados, se han consolidado como un instrumento frecuente, y un mismo
+catálogo de productos suele venderse a múltiples mercados, cada uno con su
+propia tasa arancelaria efectiva. Las plataformas de comercio y logística
+registran grandes volúmenes de datos transaccionales que incluyen, para cada
+orden, su mercado de destino, precio, ventas, descuento, ganancia y desempeño
+logístico. Analizar estos datos de alta dimensión para comprender cómo el
+arancel se propaga al precio y al margen de los productos es crucial para la
+gestión de la cadena de suministro.
+
+% ---------------------------------------------------------------------------
+% MOTIVACIÓN (naturaleza compleja del fenómeno y del dato)
+% ---------------------------------------------------------------------------
+Cuando una tasa arancelaria cambia, lo que constituye un \emph{shock arancelario}, el costo
+adicional no desaparece: el vendedor puede \textbf{absorberlo}, reduciendo su
+margen de ganancia, o \textbf{trasladarlo} al comprador subiendo el precio
+efectivo, fenómeno conocido en la literatura económica como \emph{pass-through}
+(traspaso) arancelario~\cite{amiti2019, fajgelbaum2020}. Sin embargo, este
+efecto no es uniforme: es multiplicativo y está condicionado al volumen de
+ventas, al mercado de destino, a la estructura de costos y a la logística, lo
+que produce interacciones no lineales entre variables. Debido al volumen y la
+complejidad de los datos, su manipulación directa puede desbordar el proceso de
+análisis; se requiere, por tanto, una forma más intuitiva de representar y
+explorar la información.
+
+% ---------------------------------------------------------------------------
+% ESTADO DEL ARTE Y LIMITACIONES (refuerzo de la motivación)
+% ---------------------------------------------------------------------------
+Los enfoques existentes para analizar el impacto arancelario pueden
+clasificarse en métodos estadísticos, de aprendizaje y basados en
+visualización. Los métodos estadísticos calculan métricas agregadas (promedios,
+regresiones de traspaso~\cite{amiti2019}), pero entregan indicadores estáticos
+que ocultan la heterogeneidad a nivel de segmento. Los métodos de aprendizaje
+(agrupamiento, modelos predictivos) revelan patrones más complejos: sobre el
+propio conjunto \emph{DataCo Smart Supply Chain} se han aplicado clasificadores
+como KNN para predecir el riesgo de entrega tardía~\cite{lolla2023} y
+segmentación de clientes para soportar decisiones de \emph{pricing} y
+logística~\cite{katangoori2026}; no obstante, suelen comportarse como cajas
+negras, sin la interacción que permita interpretarlos.
+Los métodos basados en visualización permiten al analista inspeccionar de forma
+intuitiva las características de los datos; no obstante, hasta donde sabemos, son
+escasos los trabajos que combinan la cuantificación del traspaso arancelario con
+la exploración visual interactiva a nivel \emph{producto$\times$mercado}, siendo
+la herramienta de Nuttah \emph{et~al.}~\cite{nuttah2025} uno de los antecedentes
+más cercanos. Esto motiva la adopción de un enfoque de analítica visual.
+
+% ---------------------------------------------------------------------------
+% PROBLEMA (retos)
+% ---------------------------------------------------------------------------
+Identificar qué segmentos producto$\times$mercado son más vulnerables a un
+shock arancelario, y estimar en qué medida éste se traslada al precio efectivo
+frente a cuánto erosiona el margen, plantea retos concretos: (i) la unidad de
+análisis correcta no es el producto aislado, sino la \emph{celda
+producto$\times$mercado}, pues el mismo producto enfrenta tasas distintas según
+el destino; (ii) la estructura del comportamiento es no lineal y un análisis
+tabular, o una proyección puramente lineal, no la revela; y (iii) las
+decisiones de \emph{pricing}, \emph{sourcing} y logística no requieren solo un
+diagnóstico, sino una herramienta que permita simular escenarios y sustentar la
+decisión.
+
+% ---------------------------------------------------------------------------
+% OBJETIVO / PROPUESTA
+% ---------------------------------------------------------------------------
+En este trabajo presentamos un esquema de analítica visual para la
+cuantificación del traspaso arancelario, basado en datos transaccionales reales,
+el conjunto \emph{DataCo Smart Supply Chain}~\cite{constante2019} (180\,519
+órdenes, de 2015 a 2018), integrados con la tasa arancelaria efectiva AHS
+(\emph{Effectively Applied Tariff, Simple Average}) del Banco
+Mundial~\cite{wits} por país de destino y año, siguiendo la metodología
+CRISP-DM~\cite{wirth2000}. Adoptamos la celda producto$\times$mercado como
+unidad de análisis y construimos un vector de características de comportamiento,
+normalizado al rango $[0,1]$, que proyectamos a un espacio latente bidimensional
+mediante PCA~\cite{jolliffe2002} y UMAP~\cite{mcinnes2018}. Sobre ese espacio
+segmentamos las celdas con K-means~\cite{macqueen1967} e identificamos
+explícitamente el segmento de mayor fuga de margen, y validamos la calidad del
+espacio mediante vecindad (KNN~\cite{cover1967}). Para estimar el traspaso,
+definimos escenarios paramétricos $\varphi$ que contrastan la absorción total
+($\varphi=0$) con el \emph{pass-through} completo ($\varphi=1$) y cuantifican el
+incremento de precio necesario para trasladar el arancel. Todo ello se integra
+en una herramienta de pantalla única, con \emph{back-end} y \emph{front-end}
+separados, que permite explorar los datos desde el nivel macro hasta el detalle
+granular. La validez del enfoque se confirma mediante el análisis de los
+resultados sobre datos reales.
+
+% ---------------------------------------------------------------------------
+% CONTRIBUCIONES
+% ---------------------------------------------------------------------------
+Las contribuciones específicas de este trabajo son las siguientes:
+\begin{itemize}
+  \item Un \textbf{pipeline de procesamiento y análisis} para la cuantificación
+  del traspaso arancelario, que integra cada orden con su arancel efectivo por
+  destino y año, deriva el precio efectivo y la ganancia neta arancelaria, y
+  construye un vector producto$\times$mercado normalizado a $[0,1]$ con
+  auditoría de fugas de información, dando soporte sólido a la visualización.
+
+  \item Un \textbf{enfoque de representación y segmentación} que proyecta el
+  comportamiento producto$\times$mercado a un espacio latente (PCA/UMAP) y lo
+  agrupa mediante K-means y KNN, implementado sobre
+  \emph{scikit-learn}~\cite{pedregosa2011}, evitando deliberadamente que la
+  geografía domine la proyección y revelando los segmentos de mayor
+  vulnerabilidad (fuga de margen).
+
+  \item Una \textbf{herramienta de analítica visual de pantalla única}
+  (\emph{back-end} FastAPI + \emph{front-end} D3.js~\cite{bostock2011}) con
+  cuatro vistas coordinadas y escenarios paramétricos de traspaso ($\varphi$),
+  que soporta el análisis interactivo y la toma de decisiones de \emph{pricing},
+  \emph{sourcing} y logística.
+\end{itemize}
+
+% ===========================================================================
+% BIBLIOGRAFÍA (estilo IEEE; autocontenida, no requiere BibTeX)
+% ===========================================================================
+\begin{thebibliography}{00}
+
+\bibitem{amiti2019}
+M. Amiti, S. J. Redding, and D. E. Weinstein, ``The impact of the 2018 tariffs
+on prices and welfare,'' \emph{Journal of Economic Perspectives}, vol. 33,
+no. 4, pp. 187--210, 2019, doi: \href{https://doi.org/10.1257/jep.33.4.187}{10.1257/jep.33.4.187}.
+
+\bibitem{fajgelbaum2020}
+P. D. Fajgelbaum, P. K. Goldberg, P. J. Kennedy, and A. K. Khandelwal, ``The
+return to protectionism,'' \emph{The Quarterly Journal of Economics}, vol. 135,
+no. 1, pp. 1--55, 2020, doi: \href{https://doi.org/10.1093/qje/qjz036}{10.1093/qje/qjz036}.
+
+\bibitem{nuttah2025}
+M. M. Nuttah, O. Holomsha, H. Algabroun, and C. D. Linhares, ``Visual analytics
+for global supply chain decision-making: A tariff-responsive tool for managers
+and policymakers,'' in \emph{Proc. IEEE Int. Conf. Industrial Engineering and
+Engineering Management (IEEM)}, 2025, pp. 445--449.
+
+\bibitem{katangoori2026}
+A. Katangoori, ``An empirical analysis of data-driven supply chain optimization
+in retail and logistics,'' \emph{Supply Chain Analytics}, vol. 14, art. no.
+100206, 2026, doi: \href{https://doi.org/10.1016/j.sca.2026.100206}{10.1016/j.sca.2026.100206}.
+
+\bibitem{lolla2023}
+R. Lolla, M. Harper, J. Lunn, J. Mustafina, J. Assi, C. K. Loy, and
+D. Al-Jumeily, ``Machine learning techniques for predicting risks of late
+delivery,'' in \emph{Data Science and Emerging Technologies (DaSET 2022)},
+ser. Lecture Notes on Data Engineering and Communications Technologies, vol. 165.
+Singapore: Springer, 2023, pp. 343--356, doi:
+\href{https://doi.org/10.1007/978-981-99-0741-0_25}{10.1007/978-981-99-0741-0\_25}.
+
+\bibitem{constante2019}
+F. Constante, F. Silva, and A. Pereira, ``DataCo smart supply chain for big data
+analysis,'' \emph{Mendeley Data}, V5, 2019, doi: \href{https://doi.org/10.17632/8gx2fvg2k6.5}{10.17632/8gx2fvg2k6.5}.
+
+\bibitem{wits}
+World Bank, ``World Integrated Trade Solution (WITS).'' [Online]. Available:
+\url{https://wits.worldbank.org/}
+
+\bibitem{wirth2000}
+R. Wirth and J. Hipp, ``CRISP-DM: Towards a standard process model for data
+mining,'' in \emph{Proc. 4th Int. Conf. Practical Applications of Knowledge
+Discovery and Data Mining}, 2000, pp. 29--39.
+
+\bibitem{jolliffe2002}
+I. T. Jolliffe, \emph{Principal Component Analysis}, 2nd ed. New York, NY, USA:
+Springer, 2002, doi: \href{https://doi.org/10.1007/b98835}{10.1007/b98835}.
+
+\bibitem{mcinnes2018}
+L. McInnes, J. Healy, and J. Melville, ``UMAP: Uniform manifold approximation
+and projection for dimension reduction,'' \emph{arXiv preprint}
+\href{https://arxiv.org/abs/1802.03426}{arXiv:1802.03426}, 2018.
+
+\bibitem{macqueen1967}
+J. MacQueen, ``Some methods for classification and analysis of multivariate
+observations,'' in \emph{Proc. 5th Berkeley Symp. Mathematical Statistics and
+Probability}, 1967, pp. 281--297. [Online]. Available:
+\url{https://projecteuclid.org/euclid.bsmsp/1200512992}
+
+\bibitem{cover1967}
+T. Cover and P. Hart, ``Nearest neighbor pattern classification,'' \emph{IEEE
+Trans. Information Theory}, vol. 13, no. 1, pp. 21--27, 1967, doi: \href{https://doi.org/10.1109/TIT.1967.1053964}{10.1109/TIT.1967.1053964}.
+
+\bibitem{bostock2011}
+M. Bostock, V. Ogievetsky, and J. Heer, ``D$^3$ data-driven documents,''
+\emph{IEEE Trans. Visualization and Computer Graphics}, vol. 17, no. 12,
+pp. 2301--2309, 2011, doi: \href{https://doi.org/10.1109/TVCG.2011.185}{10.1109/TVCG.2011.185}.
+
+\bibitem{pedregosa2011}
+F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,''
+\emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+[Online]. Available: \url{https://www.jmlr.org/papers/v12/pedregosa11a.html}
+
+\end{thebibliography}
+
+\end{document}

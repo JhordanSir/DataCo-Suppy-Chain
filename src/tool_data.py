@@ -140,6 +140,20 @@ def build_tool(master: pd.DataFrame) -> dict:
     coords = pca.fit_transform(X)
     pca_var = [float(v) for v in pca.explained_variance_ratio_]
 
+    # Cargas (loadings) del PCA: que feature domina cada eje. Permite rotular el
+    # mapa de forma data-driven ("PC1 ~ arancel", "PC2 ~ retraso") y anotar los
+    # cuadrantes en el front-end.
+    comp = pca.components_  # (2, n_features)
+    pca_loadings = [
+        {"feature": feature_names[j], "pc1": float(comp[0, j]), "pc2": float(comp[1, j])}
+        for j in range(len(feature_names))
+    ]
+    ix1, ix2 = int(np.argmax(np.abs(comp[0]))), int(np.argmax(np.abs(comp[1])))
+    pca_axis = {
+        "x": feature_names[ix1], "x_sign": int(np.sign(comp[0, ix1]) or 1),
+        "y": feature_names[ix2], "y_sign": int(np.sign(comp[1, ix2]) or 1),
+    }
+
     n_neighbors = int(min(15, max(2, len(master) - 1)))
     umap_coords = UMAP(n_components=2, n_neighbors=n_neighbors,
                        random_state=config.RANDOM_STATE).fit_transform(X)
@@ -224,6 +238,8 @@ def build_tool(master: pd.DataFrame) -> dict:
         "meta": {
             "pca_var": pca_var,
             "pca_var_sum": float(sum(pca_var)),
+            "pca_loadings": pca_loadings,
+            "pca_axis": pca_axis,
             "silhouette": sil,
             "sil2d_pca": sil2d_pca,
             "sil2d_umap": sil2d_umap,
