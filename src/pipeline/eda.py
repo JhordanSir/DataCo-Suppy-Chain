@@ -2,7 +2,7 @@
 CRISP-DM - Fase 2 (iterada): Analisis exploratorio del dataset analitico.
 
 Parte de `data/interim/cleaned.parquet` (nivel orden) y
-`data/processed/master_table.parquet` (nivel producto):
+`data/processed/master_table.parquet` (nivel producto x mercado):
 
   1. UNIVARIADO ("colapso del margen"): histogramas+KDE lado a lado del
      beneficio sin aranceles vs con aranceles -> eda_univariado.png
@@ -32,7 +32,7 @@ from src import config
 PROFIT_COL = "Order Profit Per Order"
 TARGET_COL = "Ganancia_Neta_Arancelaria"
 
-# Variables del analisis bivariado (nivel producto).
+# Variables del analisis bivariado (nivel producto x mercado).
 CORR_COLS = config.FEATURE_NUMERIC + [TARGET_COL]
 
 sns.set_theme(style="whitegrid", context="talk")
@@ -49,7 +49,7 @@ def load_orders() -> pd.DataFrame:
 
 
 def load_master() -> pd.DataFrame:
-    """Tabla maestra (nivel producto): para el analisis bivariado."""
+    """Tabla maestra (nivel producto x mercado): para el analisis bivariado."""
     return pd.read_parquet(config.MASTER_TABLE)
 
 
@@ -121,7 +121,7 @@ def plot_correlation(corr: pd.DataFrame) -> None:
         cbar_kws={"label": "r de Pearson"}, ax=ax,
         annot_kws={"fontsize": 12},
     )
-    ax.set_title("Correlacion lineal entre variables (nivel producto)",
+    ax.set_title("Correlacion lineal entre variables (nivel producto x mercado)",
                  fontsize=15, pad=14)
     ax.tick_params(labelsize=11)
     plt.setp(ax.get_xticklabels(), rotation=35, ha="right")

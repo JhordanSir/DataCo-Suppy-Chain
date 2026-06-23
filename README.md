@@ -1,4 +1,4 @@
-# DataCo Global — Diagnóstico de Resiliencia Financiera ante Aranceles AHS
+# AMLLAP — Aplicación de Modelos para Localizar Limitaciones Arancelarias en Productos (DataCo Global)
 
 Proyecto de **minería de datos** sobre el dataset *DataCo Smart Supply Chain*
 (**180 519 órdenes**, 2015–2018) que integra la tasa arancelaria **AHS**
@@ -7,8 +7,9 @@ país de destino para medir cuánto margen destruye el arancel y **segmentar los
 productos según su resiliencia financiera**.
 
 El proyecto sigue la metodología **CRISP-DM** de extremo a extremo, es
-**reproducible** (`python -m src.run_all`, semilla fija) y entrega dos
-dashboards interactivos (Streamlit + Plotly).
+**reproducible** (`python -m src.run_all`, semilla fija) y entrega una
+herramienta interactiva de analítica visual con **back-end FastAPI** y
+**front-end D3.js**.
 
 ---
 
@@ -21,7 +22,7 @@ dashboards interactivos (Streamlit + Plotly).
 5. [Ejecución del pipeline](#ejecución-del-pipeline)
 6. [Vector de características y transformaciones](#vector-de-características-y-transformaciones)
 7. [Resultados principales](#resultados-principales)
-8. [Dashboards interactivos](#dashboards-interactivos)
+8. [Herramienta de analítica visual (FastAPI + D3.js)](#herramienta-de-analítica-visual-back-end-fastapi--front-end-d3js)
 9. [Datos de entrada](#datos-de-entrada)
 10. [Reproducibilidad y artefactos](#reproducibilidad-y-artefactos)
 11. [Solución de problemas](#solución-de-problemas)
@@ -42,9 +43,12 @@ mismo catálogo enfrenta tasas distintas según el país de destino. El proyecto
    Ganancia_Neta_Arancelaria = Order Profit Per Order − (Avg_Tariff_Rate / 100) × Sales
    ```
 
-3. **Segmenta** los productos en un espacio latente y **perfila** cada
-   segmento para priorizar decisiones de *pricing*, *sourcing* y logística,
-   identificando explícitamente el segmento de **fuga de margen**.
+3. **Segmenta** las celdas **producto×mercado** en un espacio latente y
+   **perfila** cada segmento para priorizar decisiones de *pricing*, *sourcing*
+   y logística, identificando explícitamente el segmento de **fuga de margen**.
+4. **Cuantifica el traspaso** mediante el **precio efectivo** y escenarios de
+   pass-through (φ): absorción total en margen (φ=0) vs. traslado al precio
+   del comprador (φ=1).
 
 ---
 
@@ -57,12 +61,12 @@ los ejecuta en orden.
 | # | Fase CRISP-DM | Módulo | Entrada → Salida |
 |---|---|---|---|
 | 1 | *Business Understanding* | (este README) | Definición del objetivo |
-| 2a | *Data Acquisition* | [`data_acquisition.py`](src/data_acquisition.py) | CSV crudos → `data/interim/merged.parquet` |
-| 3a | *Data Preparation* — Limpieza | [`cleaning.py`](src/cleaning.py) | `merged.parquet` → `data/interim/cleaned.parquet` |
-| 3b | *Data Preparation* — Features | [`features.py`](src/features.py) | `cleaned.parquet` → `master_table.parquet`, `X_scaled.npy`, `transformer.joblib` |
-| 2b | *Data Understanding* — EDA | [`eda.py`](src/eda.py) | → figuras + `correlation_matrix.csv` |
-| 4 | *Modeling* | [`modeling.py`](src/modeling.py) | `X_scaled.npy` → `master_labeled.parquet`, `kmeans.joblib`, proyecciones |
-| 5 | *Evaluation* + Reporte | [`visualize.py`](src/visualize.py) | → `cluster_profiles.csv`, `cluster_heatmap.png`, `reports/report.md` |
+| 2a | *Data Acquisition* | [`data_acquisition.py`](src/pipeline/data_acquisition.py) | CSV crudos → `data/interim/merged.parquet` |
+| 3a | *Data Preparation* — Limpieza | [`cleaning.py`](src/pipeline/cleaning.py) | `merged.parquet` → `data/interim/cleaned.parquet` |
+| 3b | *Data Preparation* — Features | [`features.py`](src/pipeline/features.py) | `cleaned.parquet` → `master_table.parquet`, `X_scaled.npy`, `transformer.joblib` |
+| 2b | *Data Understanding* — EDA | [`eda.py`](src/pipeline/eda.py) | → figuras + `correlation_matrix.csv` |
+| 4 | *Modeling* | [`modeling.py`](src/pipeline/modeling.py) | `X_scaled.npy` → `master_labeled.parquet`, `kmeans.joblib`, proyecciones |
+| 5 | *Evaluation* + Reporte | [`visualize.py`](src/pipeline/visualize.py) | → `cluster_profiles.csv`, `cluster_heatmap.png`, `reports/report.md` |
 
 > El EDA (fase 2) corre **después** de la preparación porque analiza el dataset
 > analítico ya integrado: CRISP-DM es **iterativo**, no estrictamente secuencial.
@@ -84,7 +88,7 @@ data/raw/tariffs_ahs.csv ──────────────┘
                                             │
                           [3b] features ◄───┘
                                             ▼
-              master_table.parquet (118 productos) + X_scaled.npy (118×7)
+         master_table.parquet (1 fila por celda producto×mercado) + X_scaled.npy
                                             │
               [2b] EDA  ◄──────────────────┤
               [4] modeling ◄───────────────┘
@@ -105,33 +109,30 @@ Dataco-Supply-Chain/
 ├── data/
 │   ├── raw/          # CSV originales (NO versionados)
 │   ├── interim/      # merged.parquet, cleaned.parquet (NO versionados)
-│   └── processed/    # master_table, X_scaled, master_labeled + CSV de dashboard
+│   └── processed/    # master_table, X_scaled, master_labeled + tool/latent.json
 ├── models/           # transformer.joblib, kmeans.joblib (NO versionados)
 ├── outputs/
-│   ├── figures/      # 7 PNG (EDA, selección k, dendrograma, proyecciones, heatmap)
+│   ├── figures/      # PNG (EDA, selección k, dendrograma, proyecciones, heatmap)
 │   └── tables/       # leakage_audit.md, correlation_matrix.csv, cluster_profiles.csv
 ├── reports/
 │   └── report.md     # Informe consolidado (autogenerado)
+├── frontend/         # Front-end D3.js (index.html, app.js, style.css)
+├── docs/             # instrucciones.md, PDFs del curso
 ├── src/
-│   ├── config.py             # Única fuente de verdad
-│   ├── data_acquisition.py   # Fase 2a — integración órdenes + aranceles
-│   ├── cleaning.py           # Fase 3a — limpieza + auditoría de fugas
-│   ├── features.py           # Fase 3b — agregación + transformaciones
-│   ├── eda.py                # Fase 2b — análisis exploratorio
-│   ├── modeling.py           # Fase 4  — PCA/UMAP + KMeans + validación
-│   ├── visualize.py          # Fase 5  — perfilado + informe
-│   ├── run_all.py            # Orquestador del pipeline
-│   ├── export_dashboard_data.py  # Puente: genera los CSV del dashboard
-│   └── dashboard.py          # Dashboard de 4 cuadrantes (nivel categoría)
-├── app.py            # Dashboard simple (nivel producto)
-├── requirements.txt
-└── README.md
+│   ├── config.py        # Única fuente de verdad (rutas, semilla, features)
+│   ├── run_all.py       # Orquestador del pipeline   → python -m src.run_all
+│   ├── tool_data.py     # Datos del tool D3 (MinMax 0–1 + PCA/UMAP + KMeans + KNN)
+│   ├── demo_data.py     # Datos sintéticos de demo   → python -m src.demo_data
+│   ├── api.py           # Back-end FastAPI           → uvicorn src.api:app
+│   └── pipeline/        # Fases CRISP-DM (orquestadas por run_all)
+│       ├── data_acquisition.py   # 2a — integración órdenes + aranceles
+│       ├── cleaning.py           # 3a — limpieza + auditoría de fugas
+│       ├── features.py           # 3b — agregación producto×mercado + features
+│       ├── eda.py                # 2b — análisis exploratorio
+│       ├── modeling.py           # 4  — PCA/UMAP + KMeans + validación
+│       └── visualize.py          # 5  — perfilado + informe
+├── Dockerfile · docker-compose.yml · requirements.txt · README.md
 ```
-
-> Los módulos `data_understanding.py`, `data_preparation.py` y `evaluation.py`
-> son *stubs* heredados del andamiaje inicial y **no forman parte del pipeline
-> activo** (su lógica vive en `eda.py`, `cleaning.py`+`features.py` y
-> `visualize.py` respectivamente).
 
 ---
 
@@ -160,7 +161,7 @@ pip install -r requirements.txt
 | `country_converter` | Normalización país → ISO-3 | — |
 | `joblib` | Serialización de modelos | — |
 | `pyarrow` | Lectura/escritura Parquet | — |
-| `streamlit`, `plotly` | Dashboards interactivos | 1.58.0 / 6.8.0 |
+| `fastapi`, `uvicorn` | Back-end de la herramienta D3.js (API) | — |
 
 ---
 
@@ -189,9 +190,13 @@ python -m src.visualize          # 5
 
 ## Vector de características y transformaciones
 
-La unidad de análisis es el **producto** (`Product Card Id`): se agregan las
-órdenes limpias a **118 productos**. El vector tiene 4 variables numéricas + 1
-categórica → **7 dimensiones** tras one-hot.
+La unidad de análisis es la **celda producto×mercado**
+(`Product Card Id × Market`): se agregan las órdenes limpias a **una fila por
+celda**, descartando las celdas con menos de `MIN_ORDERS_PER_CELL` órdenes
+(soporte insuficiente). El vector tiene 4 variables numéricas + el mercado en
+one-hot. Además se computa el **precio efectivo realizado**
+(`Sales / Order Item Quantity`) como capa descriptiva y base de los escenarios
+de traspaso φ — **no entra al vector** (deriva de `Sales`).
 
 | Característica | Construcción | Transformación | Justificación |
 |---|---|---|---|
@@ -199,7 +204,7 @@ categórica → **7 dimensiones** tras one-hot.
 | `Avg_Tariff_Rate` | `mean(arancel AHS)` | RobustScaler | Outliers de países con aranceles extremos |
 | `Late_Delivery_Rate` | `mean(Late_delivery_risk)` | StandardScaler | Proporción [0,1] |
 | `Avg_Discount_Percent` | `mean(Order Item Discount Rate)` | StandardScaler | Proporción [0,1] |
-| `Market_Region_Dominant` | moda de `Market` | OneHotEncoder | Nominal sin orden natural |
+| `Market_Region_Dominant` | mercado de la celda | OneHotEncoder | Nominal sin orden natural |
 
 ### Auditoría de fugas (*data leakage*)
 
@@ -218,6 +223,12 @@ documenta en [`outputs/tables/leakage_audit.md`](outputs/tables/leakage_audit.md
 ---
 
 ## Resultados principales
+
+> **Nota:** las cifras de esta sección (118 productos, perfiles C0–C3, silueta,
+> varianza PCA) corresponden a la corrida previa a **nivel producto**. Tras
+> migrar la unidad de análisis a **producto×mercado**, se regeneran al ejecutar
+> `python -m src.run_all` con los datos en `data/raw/`; el informe
+> [`reports/report.md`](reports/report.md) reporta los valores actualizados.
 
 ### Colapso del margen
 
@@ -256,47 +267,39 @@ pérdida neta— se autogenera en [`reports/report.md`](reports/report.md).
 
 ---
 
-## Dashboards interactivos
+## Herramienta de analítica visual (Back-end FastAPI + Front-end D3.js)
 
-El proyecto incluye **dos** dashboards (Streamlit + Plotly).
+Herramienta principal: **arquitectura separada** Back-end (Python) ↔ Front-end
+(**D3.js**), de **pantalla única sin pestañas**, a nivel **celda producto×mercado**.
 
-### 1. Dashboard de 4 cuadrantes — nivel categoría (recomendado)
-
-Página única con cuatro cuadrantes enlazados (*data linking* total) sobre las
-**50 categorías** de producto.
-
-```bash
-# Paso 1: generar los CSV que el dashboard consume (a partir de cleaned.parquet)
-python -m src.export_dashboard_data
-# Paso 2: lanzar
-streamlit run src/dashboard.py
-```
-
-| Cuadrante | Contenido | Interacción |
-|---|---|---|
-| **Q1** Espacio Latente PCA | Scatter por categoría (color = riesgo logístico, tamaño = volumen, símbolo = clúster) | Click/lazo → Q2 |
-| **Q2** Ficha de detalle | Histogramas de ganancia base y días de envío (selección vs. clúster) + métricas | Reacciona a Q1 |
-| **Q3** Población general | Distribución por estado de entrega / modo / región / año | Click en barra → resalta Q1 |
-| **Q4** Simulador AHS | Beneficio teórico vs. neto por grupo, línea AHS, umbral de rentabilidad, tabla descargable | Controles propios |
-
-El *data linking* usa la **API nativa** de Streamlit
-(`st.plotly_chart(..., on_select="rerun")`), sin dependencias externas.
-
-> Los tres CSV (`dataco_merged.csv`, `feature_matrix.csv`, `embeddings_umap.csv`)
-> los genera `export_dashboard_data.py` agregando el dataset limpio a nivel
-> categoría; viven en `data/processed/` (regenerables).
-
-### 2. Dashboard simple — nivel producto
+- **Back-end** ([`src/api.py`](src/api.py), FastAPI): expone JSON y calcula
+  **bajo demanda** KNN y escenarios de traspaso φ. Los datos los prepara
+  [`src/tool_data.py`](src/tool_data.py) con la **doble normalización** (MinMax
+  **0–1** dedicada a la herramienta, según el rubro) → PCA 2D + KMeans + base KNN.
+- **Front-end** ([`frontend/`](frontend/), D3 v7): 4 cuadrantes enlazados —
+  ① Espacio Latente (clic → resalta **vecinos KNN**), ② Ficha de detalle,
+  ③ Población (clic en barra → **linqueo inverso** al mapa), ④ Simulador **φ**
+  (precio efectivo vs. absorción en margen).
 
 ```bash
-streamlit run app.py
+# 1) pipeline + datos del tool (requiere CSV en data/raw/)
+python -m src.run_all
+python -m src.tool_data
+# 2) levantar back-end + front-end (mismo origen)
+uvicorn src.api:app --host 0.0.0.0 --port 8000   # -> http://localhost:8000
 ```
 
-Mapa de productos con toggle **PCA/UMAP**, filtros por mercado y segmento, tabla
-de perfiles y un **simulador *what-if*** que aplica una tasa AHS uniforme y
-recalcula el margen agregado.
+| Endpoint | Devuelve |
+|---|---|
+| `GET /api/latent` | celdas producto×mercado (PCA, clúster, arancel, precio efectivo, vulnerabilidad) |
+| `GET /api/clusters` | perfiles de clúster + etiqueta de negocio + erosión |
+| `GET /api/population?var=market\|cluster\|tariff\|vulnerability` | bins + `cell_id` por barra (linqueo inverso) |
+| `GET /api/knn?cell_id=…&k=5` | vecinos más similares (sobre la matriz 0–1) |
+| `GET /api/scenario?phi=0.4&group=market` | margen y precio al comprador por segmento bajo traspaso φ |
 
-> Ambos están inspirados en la herramienta *tariff-responsive* de Nuttah et al.
+---
+
+> La herramienta está inspirada en la *tariff-responsive tool* de Nuttah et al.
 > (2025, IEEE IEEM) — ver [Referencias](#referencias).
 
 ---
@@ -334,8 +337,8 @@ Colocar en `data/raw/` (no se versionan):
 |---|---|
 | `data/interim/merged.parquet` | 180 519 órdenes integradas con aranceles |
 | `data/interim/cleaned.parquet` | 151 951 órdenes limpias, 0 nulos |
-| `data/processed/master_table.parquet` | 118 productos (features + target) |
-| `data/processed/X_scaled.npy` | Matriz escalada 118×7 |
+| `data/processed/master_table.parquet` | celdas producto×mercado (features + target + precio efectivo) |
+| `data/processed/X_scaled.npy` | Matriz escalada (1 fila por celda producto×mercado) |
 | `data/processed/master_labeled.parquet` | + clúster + coordenadas PCA/UMAP |
 | `models/transformer.joblib` | `ColumnTransformer` ajustado |
 | `models/kmeans.joblib` | Modelo KMeans (k=4) |
@@ -348,7 +351,7 @@ Colocar en `data/raw/` (no se versionan):
 ## Solución de problemas
 
 **`Fatal error in launcher: Unable to create process using '...python.exe'`**
-al ejecutar `streamlit.exe` o `pip.exe`.
+al ejecutar `uvicorn.exe` o `pip.exe`.
 
 > Causa: el entorno virtual se creó cuando la carpeta tenía otro nombre (los
 > `.exe` de un venv incrustan la ruta absoluta a `python.exe` y **no son
@@ -356,7 +359,7 @@ al ejecutar `streamlit.exe` o `pip.exe`.
 >
 > ```powershell
 > # Inmediata: invocar vía el python del venv (sí funciona tras renombrar)
-> .\.venv\Scripts\python.exe -m streamlit run src/dashboard.py
+> .\.venv\Scripts\python.exe -m uvicorn src.api:app --port 8000
 >
 > # Permanente: recrear el venv
 > Remove-Item -Recurse -Force .venv

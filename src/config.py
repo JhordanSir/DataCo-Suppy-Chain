@@ -55,16 +55,23 @@ CLUSTER_PROFILES_CSV: Path = TABLES_DIR / "cluster_profiles.csv"
 CLUSTER_HEATMAP_PNG: Path = FIGURES_DIR / "cluster_heatmap.png"
 REPORT_MD: Path = REPORTS_DIR / "report.md"
 
-# Artefactos para el dashboard de 4 cuadrantes (src/dashboard.py).
-# Se generan con src/export_dashboard_data.py a nivel CATEGORIA de producto.
-DATACO_MERGED_CSV: Path = PROCESSED_DIR / "dataco_merged.csv"
-FEATURE_MATRIX_CSV: Path = PROCESSED_DIR / "feature_matrix.csv"
-EMBEDDINGS_UMAP_CSV: Path = PROCESSED_DIR / "embeddings_umap.csv"
+# Herramienta D3.js (back-end FastAPI src/api.py + front-end frontend/).
+# src/tool_data.py genera el artefacto del tool (espacio latente MinMax 0-1,
+# PCA, KMeans, vectores para KNN) a nivel CELDA producto x mercado.
+TOOL_DIR: Path = PROCESSED_DIR / "tool"
+TOOL_LATENT_JSON: Path = TOOL_DIR / "latent.json"
+FRONTEND_DIR: Path = PROJECT_ROOT / "frontend"
+TOOL_DIR.mkdir(parents=True, exist_ok=True)
 
-# Total original de ordenes del dataset DataCo (constante de referencia para
-# el dashboard; el CSV exportado contiene solo las ordenes con arancel
-# emparejado, que son < 180,519).
-ORIGINAL_ORDER_COUNT: int = 180_519
+# Incluir el one-hot del mercado en el VECTOR latente del tool.
+#   False (recomendado): el mapa refleja COMPORTAMIENTO (arancel, retraso,
+#     descuento, volumen) y no geografia -> celdas con comportamiento similar en
+#     distintos mercados quedan juntas (evita "separar por geografia"). El
+#     mercado sigue disponible como etiqueta/filtro/escenario, solo que no
+#     domina la proyeccion. La estructura es no lineal -> UMAP separa mejor.
+#   True: incluye el mercado; la separacion 2D sube pero es geografica (PCA
+#     domina por las dummies de mercado).
+TOOL_INCLUDE_MARKET: bool = False
 
 # Encoding del CSV original (codificacion mixta ISO-8859-1 / Windows-1252).
 DATACO_ENCODING: str = "latin-1"
@@ -87,6 +94,17 @@ N_CLUSTERS: int = 4
 # Margen de silueta para considerar que otro k es "claramente" mejor que
 # N_CLUSTERS (diferencia absoluta del coeficiente medio).
 SILHOUETTE_CLEAR_MARGIN: float = 0.10
+
+# ---------------------------------------------------------------------------
+# Unidad de analisis: celda producto x mercado
+# ---------------------------------------------------------------------------
+# El mismo producto enfrenta tasas arancelarias distintas segun el mercado de
+# destino, por lo que la unidad de analisis es la celda (Product Card Id x
+# Market), no el producto aislado. Las celdas con muy pocas ordenes tienen
+# soporte estadistico insuficiente (precio efectivo y tasas inestables) y se
+# descartan. Este umbral es AJUSTABLE: subirlo deja celdas mas robustas pero
+# menos numerosas; bajarlo conserva mas celdas a costa de mas ruido.
+MIN_ORDERS_PER_CELL: int = 30
 
 # ---------------------------------------------------------------------------
 # Limpieza de datos
@@ -281,9 +299,12 @@ FEATURE_CATEGORICAL: list[str] = [
 
 # Columnas de identificacion / etiqueta: NO son features, se conservan para
 # trazabilidad e interpretacion de los resultados.
+# 'Market' identifica la segunda mitad de la clave de celda (producto x
+# mercado); junto a 'Product Card Id' forma el identificador unico de fila.
 LABEL_COLS: list[str] = [
     "Product Card Id",
     "Product Name",
+    "Market",
 ]
 
 # ---------------------------------------------------------------------------
@@ -293,40 +314,60 @@ LABEL_COLS: list[str] = [
 # crudos. Sirve como contrato entre la fase de preparacion y la de modelado.
 TRANSFORMS: dict[str, str] = {
     "Total_Sales_Volume": (
-        "sum(Sales) por producto. Distribucion con cola larga -> "
-        "FunctionTransformer(np.log1p) seguido de StandardScaler."
+        "sum(Sales) por celda producto x mercado. Distribucion con cola "
+        "larga -> FunctionTransformer(np.log1p) seguido de StandardScaler."
     ),
     "Avg_Tariff_Rate": (
-        "mean(Avg_Tariff_Rate) por producto (porcentaje AHS). Sensible a "
-        "outliers de paises con aranceles extremos -> RobustScaler."
+        "mean(Avg_Tariff_Rate) por celda producto x mercado (porcentaje "
+        "AHS). Sensible a outliers de aranceles extremos -> RobustScaler."
     ),
     "Late_Delivery_Rate": (
-        "mean(Late_delivery_risk) por producto, proporcion [0, 1] -> "
-        "StandardScaler."
+        "mean(Late_delivery_risk) por celda producto x mercado, proporcion "
+        "[0, 1] -> StandardScaler."
     ),
     "Avg_Discount_Percent": (
-        "mean(Order Item Discount Rate) por producto, proporcion [0, 1] -> "
-        "StandardScaler."
+        "mean(Order Item Discount Rate) por celda producto x mercado, "
+        "proporcion [0, 1] -> StandardScaler."
     ),
     "Market_Region_Dominant": (
-        "Moda de 'Market' por producto. Categorica nominal -> "
-        "OneHotEncoder(handle_unknown='ignore')."
+        "Mercado de la celda (= 'Market'; a nivel celda hay un unico "
+        "mercado). Categorica nominal -> OneHotEncoder(handle_unknown="
+        "'ignore')."
     ),
     "Ganancia_Neta_Arancelaria": (
-        "sum(Ganancia_Neta_Arancelaria) por producto. Solo para EDA y "
+        "sum(Ganancia_Neta_Arancelaria) por celda. Solo para EDA y "
         "evaluacion: NO entra al vector de features (es el target)."
     ),
     "Gross_Profit_Total": (
-        "sum(Order Profit Per Order) por producto (beneficio bruto, sin "
-        "aranceles). Solo para el simulador what-if del dashboard: NO entra "
-        "al vector de features (fuga directa)."
+        "sum(Order Profit Per Order) por celda (beneficio bruto, sin "
+        "aranceles). Base de los escenarios de traspaso phi del simulador: "
+        "NO entra al vector de features (fuga directa)."
+    ),
+    "Precio_Efectivo": (
+        "sum(Sales) / sum(Order Item Quantity) por celda: precio unitario "
+        "efectivamente cobrado, ya neto de descuento. Capa descriptiva y de "
+        "escenarios de traspaso (precio al comprador = Precio_Efectivo x "
+        "(1 + phi x arancel)); NO entra al vector de features (deriva de "
+        "Sales, parte del target)."
+    ),
+    "N_Ordenes": (
+        "Numero de ordenes agregadas en la celda. Control de soporte "
+        "estadistico (umbral MIN_ORDERS_PER_CELL); no es feature."
+    ),
+    "Total_Quantity": (
+        "sum(Order Item Quantity) por celda. Insumo de Precio_Efectivo; no "
+        "es feature."
     ),
     "Product Card Id": (
-        "Identificador unico del producto. Etiqueta; no se transforma ni se "
-        "usa como feature."
+        "Identificador del producto. Junto a 'Market' forma la clave de "
+        "celda. Etiqueta; no se transforma ni se usa como feature."
     ),
     "Product Name": (
         "Nombre del producto. Etiqueta legible; no se transforma ni se usa "
         "como feature."
+    ),
+    "Market": (
+        "Mercado de destino de la celda. Segunda mitad de la clave de "
+        "celda. Etiqueta; no se transforma ni se usa como feature."
     ),
 }

@@ -9,6 +9,6 @@ country_converter
 joblib
 pyarrow
 
-# --- Dashboard interactivo (app.py) ---
-streamlit
-plotly
+# --- Herramienta D3.js: back-end FastAPI (src/api.py) ---
+fastapi
+uvicorn[standard]

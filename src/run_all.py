@@ -9,12 +9,12 @@ Uso:
 """
 
 from src import config
-from src import data_acquisition
-from src import cleaning
-from src import features
-from src import eda
-from src import modeling
-from src import visualize
+from src.pipeline import data_acquisition
+from src.pipeline import cleaning
+from src.pipeline import features
+from src.pipeline import eda
+from src.pipeline import modeling
+from src.pipeline import visualize
 
 # Secuencia de fases del pipeline (orden CRISP-DM).
 # Nota: la fase 1 (Business Understanding) es documental -> README.md.
