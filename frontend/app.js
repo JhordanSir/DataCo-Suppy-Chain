@@ -20,7 +20,7 @@ const state = {
   meta: null, cells: [], clusters: [], clusterById: {}, clusterColor: {},
   selected: null, knn: new Set(), highlight: null,
   popVar: "market", phi: 0, rate: 3, useReal: true, group: "market",
-  proj: "umap", colorby: "cluster",
+  proj: "pca", colorby: "cluster",
   q1view: "latent", q2view: "detail", q3view: "population", q4view: "bars",
 };
 
@@ -118,41 +118,47 @@ function renderLatent() {
   drawSelectionRings(svg, x, y, ax, ay);
   svg.on("click", () => clearSelection());
   updateSepIndicator();
-  d3.select("#q1-cap").html(
-    state.colorby === "cluster"
-      ? "Color = clúster (ver leyenda) · tamaño = volumen · clic en un punto: vecinos KNN + ficha."
-      : "Color = vulnerabilidad (rojo = más erosión) · forma = clúster · clic: vecinos KNN + ficha.");
+  const base = state.colorby === "cluster"
+    ? "Color = clúster (ver leyenda) · tamaño = volumen · clic: vecinos KNN + ficha."
+    : "Color = vulnerabilidad (rojo = más erosión) · forma = clúster · clic: vecinos KNN + ficha.";
+  let quadNote = "";
+  if (P === "pca") {
+    const a = (state.meta && state.meta.pca_axis) || {};
+    const xN = featEs(a.x || "PC1"), yN = featEs(a.y || "PC2");
+    quadNote = ` · <b>las líneas en 0 dividen 4 cuadrantes:</b> ↗ ${xN} alto + ${yN} alto = ` +
+      `<b style="color:#e74c3c">VULNERABLE</b>; ↙ ambos bajos = <b style="color:#27ae60">SANO</b>.`;
+  }
+  d3.select("#q1-cap").html(base + quadNote);
 }
 
 function drawPcaAnnotations(svg, x, y, w, h, m) {
   const a = (state.meta && state.meta.pca_axis) || {};
   const xN = featEs(a.x || "PC1"), yN = featEs(a.y || "PC2");
   const xHighRight = (a.x_sign ?? 1) >= 0, yHighTop = (a.y_sign ?? 1) >= 0;
+  const xL = x.range()[0], xR = x.range()[1], yB = y.range()[0], yT = y.range()[1];
+  // Líneas divisorias EXACTAS en x=0 e y=0 (PCA centra los datos → 0 está dentro
+  // del dominio). Dividen el plano en los 4 cuadrantes.
+  const x0 = Math.max(xL, Math.min(xR, x(0)));
+  const y0 = Math.max(yT, Math.min(yB, y(0)));
+  svg.append("line").attr("class", "zeroline").attr("x1", x0).attr("x2", x0).attr("y1", yT).attr("y2", yB);
+  svg.append("line").attr("class", "zeroline").attr("x1", xL).attr("x2", xR).attr("y1", y0).attr("y2", y0);
+  svg.append("text").attr("class", "zerolbl").attr("x", x0 + 3).attr("y", y0 - 3).text("(0,0)");
   // Rótulos de eje interpretables.
-  svg.append("text").attr("x", w - m.r).attr("y", h - 8).attr("text-anchor", "end")
+  svg.append("text").attr("x", xR).attr("y", yB - 6).attr("text-anchor", "end")
     .attr("class", "axis-lbl").text(`PC1 ≈ ${xN} ${xHighRight ? "→" : "←"}`);
-  svg.append("text").attr("transform", `translate(${m.l - 28},${m.t + 6}) rotate(-90)`)
+  svg.append("text").attr("transform", `translate(${xL - 28},${yT + 6}) rotate(-90)`)
     .attr("class", "axis-lbl").text(`PC2 ≈ ${yN} ${yHighTop ? "↑" : "↓"}`);
-  // 4 anotaciones de cuadrante (asume mayor arancel/retraso = peor).
-  const cx = (x.range()[0] + x.range()[1]) / 2, cy = (y.range()[0] + y.range()[1]) / 2;
+  // Etiqueta de qué significa cada cuadrante (en la esquina, con halo legible).
   const corners = [
-    { px: x.range()[1], py: y.range()[1], xa: "right", ya: "top", xHigh: xHighRight, yHigh: yHighTop },
-    { px: x.range()[0], py: y.range()[1], xa: "left", ya: "top", xHigh: !xHighRight, yHigh: yHighTop },
-    { px: x.range()[1], py: y.range()[0], xa: "right", ya: "bottom", xHigh: xHighRight, yHigh: !yHighTop },
-    { px: x.range()[0], py: y.range()[0], xa: "left", ya: "bottom", xHigh: !xHighRight, yHigh: !yHighTop },
+    { px: xR - 6, py: yT + 13, xa: "end", xHigh: xHighRight, yHigh: yHighTop },
+    { px: xL + 6, py: yT + 13, xa: "start", xHigh: !xHighRight, yHigh: yHighTop },
+    { px: xR - 6, py: yB - 7, xa: "end", xHigh: xHighRight, yHigh: !yHighTop },
+    { px: xL + 6, py: yB - 7, xa: "start", xHigh: !xHighRight, yHigh: !yHighTop },
   ];
-  // crosshair tenue
-  svg.append("line").attr("x1", cx).attr("x2", cx).attr("y1", y.range()[1]).attr("y2", y.range()[0])
-    .attr("class", "crosshair");
-  svg.append("line").attr("x1", x.range()[0]).attr("x2", x.range()[1]).attr("y1", cy).attr("y2", cy)
-    .attr("class", "crosshair");
   corners.forEach(c => {
-    let tag = "";
-    if (c.xHigh && c.yHigh) tag = " → VULNERABLE";
-    else if (!c.xHigh && !c.yHigh) tag = " → SANO";
+    const tag = (c.xHigh && c.yHigh) ? " · VULNERABLE" : (!c.xHigh && !c.yHigh) ? " · SANO" : "";
     const txt = `${xN} ${c.xHigh ? "alto" : "bajo"} + ${yN} ${c.yHigh ? "alto" : "bajo"}${tag}`;
-    svg.append("text").attr("x", c.px + (c.xa === "right" ? -6 : 6)).attr("y", c.py + (c.ya === "top" ? 14 : -8))
-      .attr("text-anchor", c.xa === "right" ? "end" : "start")
+    svg.append("text").attr("x", c.px).attr("y", c.py).attr("text-anchor", c.xa)
       .attr("class", "quad-lbl" + (tag.includes("VULNERABLE") ? " vuln" : tag.includes("SANO") ? " sano" : ""))
       .text(txt);
   });
@@ -288,12 +294,18 @@ function renderClusterProfile() {
   const { w, h } = size(svg);
   const m = { t: 18, r: 12, b: 24, l: 150 };
   const clusters = state.clusters.map(c => c.cluster);
-  // medias por clúster desde las celdas
+  // Perfil CANÓNICO (mismas cifras que la leyenda y la ficha): arancel, retraso,
+  // descuento, margen y erosión vienen de /api/clusters —donde la erosión es
+  // AGREGADA por beneficio, no un promedio simple por celda—; el volumen es la
+  // media de las celdas del clúster. Así el heatmap es consistente con el resto.
   const means = {};
-  clusters.forEach(cl => {
-    const cc = state.cells.filter(c => c.cluster === cl);
-    means[cl] = {};
-    PROFILE_FEATS.forEach(([, key]) => means[cl][key] = d3.mean(cc, c => c[key]));
+  state.clusters.forEach(co => {
+    const cc = state.cells.filter(c => c.cluster === co.cluster);
+    means[co.cluster] = {
+      tariff: co.tariff, late_rate: co.late_rate, discount: co.discount,
+      volume: d3.mean(cc, c => c.volume), margin_pct: co.margin_pct,
+      vulnerability: co.erosion_pct,
+    };
   });
   // z-score por columna
   const z = {};
@@ -327,7 +339,7 @@ function renderClusterProfile() {
       .attr("text-anchor", "middle").attr("dominant-baseline", "middle").attr("class", "hm-val")
       .text(fmtFeat(means[cl][key], kind));
   }));
-  d3.select("#q2-cap").html("<b>Firma de cada segmento</b>: color = z-score entre clústeres (rojo = alto, azul = bajo). Revela qué hace distinto a cada grupo.");
+  d3.select("#q2-cap").html("<b>Firma de cada segmento</b>: color = z-score entre clústeres (rojo = alto, azul = bajo). Erosión = % del beneficio bruto perdido en aranceles (agregada). Revela qué hace distinto a cada grupo.");
 }
 
 // ===========================================================================
@@ -434,6 +446,8 @@ async function renderScenarioBars() {
   svg.append("g").attr("class", "axis").attr("transform", `translate(0,${y(0)})`).call(d3.axisBottom(x0).tickSize(0))
     .selectAll("text").attr("y", h - m.b - y(0) + 10).attr("transform", "rotate(-25)").style("text-anchor", "end");
   svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d => d + "%"));
+  svg.append("text").attr("transform", `translate(12,${(m.t + h - m.b) / 2}) rotate(-90)`)
+    .attr("text-anchor", "middle").attr("class", "axis-lbl").text("Margen (% de ventas)");
   const g = svg.append("g").selectAll("g").data(segs).join("g").attr("transform", s => `translate(${x0(s.segment)},0)`);
   g.append("rect").attr("x", x1("real")).attr("width", x1.bandwidth())
     .attr("y", s => Math.min(y(s.margin_pct_real), y(0))).attr("height", s => Math.abs(y(s.margin_pct_real) - y(0)))
@@ -524,6 +538,111 @@ function clearSelection() {
 }
 
 // ===========================================================================
+// Panel de documentación (qué significa cada vista; se llena con datos reales)
+// ===========================================================================
+function renderDoc() {
+  const m = state.meta || {}, ax = m.pca_axis || {}, pv = m.pca_var || [0, 0];
+  const xN = featEs(ax.x || "PC1"), yN = featEs(ax.y || "PC2");
+  const xArrow = (ax.x_sign ?? 1) >= 0 ? "→ (derecha = más)" : "← (izquierda = más)";
+  const yArrow = (ax.y_sign ?? 1) >= 0 ? "↑ (arriba = más)" : "↓ (abajo = más)";
+  const pct = v => (v * 100).toFixed(1) + "%";
+  const legend = state.clusters.map(c =>
+    `<li><span class="dot" style="background:${clusterColor(c.cluster)}"></span>` +
+    `${c.is_leak ? "⚠️ " : ""}<b>C${c.cluster}</b> — ${c.label} ` +
+    `<span class="muted">(arancel ${fmtPct(c.tariff)}, margen ${fmtPct(c.margin_pct)}, erosión ${fmtPct(c.erosion_pct)})</span></li>`
+  ).join("");
+
+  d3.select("#doc-body").html(`
+    <h1>📖 Guía de la herramienta</h1>
+    <p>Esta herramienta cuantifica cómo un <b>shock arancelario</b> se propaga al
+    <b>precio</b> y al <b>margen</b> de la cadena de suministro. La unidad de análisis
+    es la <b>celda producto×mercado</b> (el mismo producto enfrenta aranceles distintos
+    según el mercado de destino): <b>${m.n_cells ?? "—"}</b> celdas de
+    <b>${m.n_products ?? "—"}</b> productos. Todo está enlazado: una acción en un
+    cuadrante actualiza los demás.</p>
+
+    <h2>① Espacio Latente — el mapa del comportamiento</h2>
+    <p>Cada <b>punto = una celda producto×mercado</b>. Resume las 4 variables de
+    comportamiento en 2D para poder verlas. Codificación:</p>
+    <ul>
+      <li><b>Color</b>: por <b>clúster</b> (ver leyenda abajo) o por <b>vulnerabilidad</b>
+      (rojo = más erosión de margen), según el selector «Color».</li>
+      <li><b>Tamaño</b>: volumen de ventas.</li>
+      <li><b>Símbolo</b>: el clúster al que pertenece.</li>
+    </ul>
+    <h3>¿Qué significa cada eje? (modo PCA)</h3>
+    <p>El PCA comprime las 4 variables en 2 ejes. En estos datos:</p>
+    <table>
+      <tr><th>Eje</th><th>Significa</th><th>Varianza</th><th>Cómo leerlo</th></tr>
+      <tr><td><b>X · PC1</b></td><td>≈ <b>${xN}</b></td><td>${pct(pv[0])}</td><td>${xArrow}</td></tr>
+      <tr><td><b>Y · PC2</b></td><td>≈ <b>${yN}</b></td><td>${pct(pv[1])}</td><td>${yArrow}</td></tr>
+    </table>
+    <p>Juntos reconstruyen el <b>${pct(m.pca_var_sum ?? 0)}</b> de la información. Por eso
+    los 4 cuadrantes del mapa significan:</p>
+    <ul>
+      <li><b>Arriba-derecha</b>: ${xN} alto + ${yN} alto → <b style="color:#e74c3c">VULNERABLE</b>.</li>
+      <li><b>Abajo-izquierda</b>: ${xN} bajo + ${yN} bajo → <b style="color:#27ae60">SANO</b>.</li>
+      <li>Las otras dos esquinas son combinaciones mixtas.</li>
+    </ul>
+    <h3>PCA vs UMAP</h3>
+    <p><b>PCA</b> es lineal y da ejes interpretables (arriba), pero los puntos se
+    <b>solapan</b> un poco porque el comportamiento es no lineal. <b>UMAP</b> no tiene
+    ejes interpretables (coordenadas abstractas; <i>la cercanía = comportamiento similar</i>)
+    pero <b>separa mejor</b> los grupos. La «separación 2D» indica cuán despegados quedan
+    los clústeres: <b>UMAP ${(m.sil2d_umap ?? 0).toFixed(2)}</b> vs
+    <b>PCA ${(m.sil2d_pca ?? 0).toFixed(2)}</b> (mayor = menos solape).</p>
+    <p><b>Interacción:</b> clic en un punto → resalta sus <b>vecinos KNN</b> (anillos dorados)
+    y abre su ficha en ②. La vista <b>«Arancel vs Margen»</b> muestra la misma relación con
+    ejes directos (no abstractos).</p>
+
+    <h2>② Detalle / Perfil de clúster</h2>
+    <ul>
+      <li><b>Detalle</b>: radiografía de la celda seleccionada vs. el promedio de su clúster
+      (arancel, precio efectivo, precio al comprador bajo φ, margen actual y bajo escenario,
+      vulnerabilidad, volumen) + sus vecinos KNN.</li>
+      <li><b>Perfil de clúster</b>: <i>heatmap</i> clúster × variables con color = <b>z-score</b>
+      (rojo = por encima del promedio entre clústeres, azul = por debajo). Revela la
+      <b>«firma»</b> de cada segmento.</li>
+    </ul>
+
+    <h2>③ Población / Correlación</h2>
+    <ul>
+      <li><b>Población</b>: cuántas celdas hay por mercado / clúster / arancel / vulnerabilidad.
+      <b>Clic en una barra</b> → ilumina esas celdas en el mapa (<b>linqueo inverso</b>).</li>
+      <li><b>Correlación</b>: matriz de Pearson entre variables (rojo = +1, azul = −1). Revela
+      qué se mueve junto.</li>
+    </ul>
+
+    <h2>④ Traspaso φ — absorción vs. pass-through</h2>
+    <p><b>φ (phi)</b> es la fracción del arancel que se <b>traslada al precio del comprador</b>:
+    <b>φ=0</b> = el vendedor lo absorbe todo (peor caso de margen); <b>φ=1</b> = pass-through
+    completo (sube el precio, el margen no cae). <code>Margen(φ) = Bruto − (1−φ)·(arancel/100)·Ventas</code>.</p>
+    <ul>
+      <li><b>Barras</b>: margen real (φ=0) vs. margen bajo el φ elegido, por segmento.</li>
+      <li><b>Curva pass-through</b>: margen vs. φ; la línea dorada es el margen del segmento
+      más sano y el punto sobre ella marca <b>cuánto φ necesita cada segmento</b> para igualarlo
+      (más a la derecha = más traspaso requerido).</li>
+    </ul>
+
+    <h2>Leyenda de clústeres (actual)</h2>
+    <ul class="doc-legend">${legend}</ul>
+
+    <h2>Glosario</h2>
+    <table>
+      <tr><td><b>Arancel AHS</b></td><td>Tasa efectivamente aplicada (promedio simple, WITS/Banco Mundial) por país y año.</td></tr>
+      <tr><td><b>Precio efectivo</b></td><td>Precio unitario realmente cobrado = Ventas / Cantidad.</td></tr>
+      <tr><td><b>Margen</b></td><td>Ganancia tras costos y arancel.</td></tr>
+      <tr><td><b>Vulnerabilidad / Erosión</b></td><td>% del beneficio bruto que el arancel destruye.</td></tr>
+      <tr><td><b>Clúster (K-means)</b></td><td>Grupo de celdas con comportamiento similar.</td></tr>
+      <tr><td><b>KNN</b></td><td>Vecinos más parecidos a una celda (valida la calidad del mapa).</td></tr>
+      <tr><td><b>PCA / UMAP</b></td><td>Técnicas que comprimen las 4 variables a un mapa 2D (lineal / no lineal).</td></tr>
+    </table>
+  `);
+}
+function openDoc() { renderDoc(); d3.select("#doc-modal").classed("hidden", false); }
+function closeDoc() { d3.select("#doc-modal").classed("hidden", true); }
+
+// ===========================================================================
 function wireControls() {
   d3.select("#q1-view").on("change", function () { state.q1view = this.value; renderQ1(); });
   d3.selectAll('input[name="proj"]').on("change", function () { state.proj = this.value; renderQ1(); });
@@ -542,6 +661,11 @@ function wireControls() {
   });
   d3.select("#useReal").on("change", function () { state.useReal = this.checked; renderQ4(); renderQ2(); });
   d3.select("#group").on("change", function () { state.group = this.value; renderQ4(); });
+  // Panel de documentación: abrir/cerrar (botón, ✕, clic en fondo, tecla Esc).
+  d3.select("#doc-btn").on("click", openDoc);
+  d3.select("#doc-close").on("click", closeDoc);
+  d3.select("#doc-modal").on("click", function (e) { if (e.target === this) closeDoc(); });
+  d3.select("body").on("keydown", (e) => { if (e.key === "Escape") closeDoc(); });
   window.addEventListener("resize", () => { renderQ1(); renderQ3(); renderQ4(); if (state.q2view === "profile") renderQ2(); });
 }
 

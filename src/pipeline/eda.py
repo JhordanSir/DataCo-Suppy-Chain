@@ -8,8 +8,9 @@ Parte de `data/interim/cleaned.parquet` (nivel orden) y
      beneficio sin aranceles vs con aranceles -> eda_univariado.png
   2. BIVARIADO: matriz de correlacion de Pearson de las variables del
      dataset analitico -> eda_correlacion.png + correlation_matrix.csv
-  3. Reporta la correlacion arancel vs ganancia neta y argumenta por que
-     una relacion lineal debil justifica un espacio latente NO lineal (UMAP).
+  3. Reporta la correlacion arancel vs ganancia neta: la relacion marginal
+     debil refleja el target MULTIPLICATIVO, no una geometria no lineal de los
+     datos (el vector es aproximadamente lineal; PCA es la proyeccion principal).
 
 Idempotente: re-ejecutarlo regenera las mismas figuras/tablas.
 
@@ -131,7 +132,8 @@ def plot_correlation(corr: pd.DataFrame) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. Argumento: correlacion lineal debil -> espacio latente no lineal
+# 3. Argumento: la correlacion debil refleja el TARGET multiplicativo, no una
+#    geometria no lineal de los datos.
 # ---------------------------------------------------------------------------
 def report_tariff_correlation(master: pd.DataFrame) -> float:
     """Imprime r (Pearson) y rho (Spearman) arancel vs ganancia y el argumento."""
@@ -143,19 +145,17 @@ def report_tariff_correlation(master: pd.DataFrame) -> float:
     print(f"  rho de Spearman: {rho:+.3f}")
     print(f"  varianza explicada por la relacion lineal: r^2 = {pearson_r**2:.1%}")
     print(
-        "\nPor que esto justifica un espacio latente NO LINEAL (UMAP):\n"
-        f"  1. La relacion lineal marginal es debil: el arancel por si solo\n"
-        f"     explica ~{pearson_r**2:.0%} de la varianza de la ganancia neta. Un metodo\n"
-        "     lineal (PCA, correlaciones) apenas veria estructura aqui.\n"
-        "  2. Pero el target es MULTIPLICATIVO por construccion:\n"
-        "     ganancia = beneficio - (arancel/100) x ventas. El efecto del\n"
-        "     arancel esta condicionado al volumen y al mercado dominante:\n"
-        "     interacciones que Pearson (relacion marginal y global) no captura.\n"
-        "  3. UMAP preserva vecindades LOCALES en el espacio completo de\n"
-        "     features (7 dimensiones tras OHE): puede separar segmentos de\n"
-        "     productos definidos por combinaciones no lineales (p. ej.\n"
-        "     'alto volumen + arancel alto + LATAM') aunque ninguna variable\n"
-        "     individual correlacione fuerte con el margen.\n"
+        "\nComo interpretar esta correlacion debil (honestamente):\n"
+        f"  1. El arancel por si solo explica ~{pearson_r**2:.0%} de la varianza de la\n"
+        "     ganancia neta. Esto NO implica que los datos sean no lineales.\n"
+        "  2. Refleja que el TARGET es MULTIPLICATIVO por construccion:\n"
+        "     ganancia = beneficio - (arancel/100) x ventas; el efecto del\n"
+        "     arancel esta condicionado al volumen, una interaccion que la\n"
+        "     correlacion marginal de Pearson no captura.\n"
+        "  3. El VECTOR de caracteristicas es de baja dimension y aproximadamente\n"
+        "     lineal: PCA da ejes interpretables (PC1 ~ arancel, PC2 ~ retraso) y\n"
+        "     es la proyeccion principal; UMAP solo se usa como vista 2D\n"
+        "     secundaria para compactar los grupos.\n"
     )
     return pearson_r
 

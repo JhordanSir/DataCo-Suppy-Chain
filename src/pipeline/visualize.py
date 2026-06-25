@@ -264,7 +264,7 @@ los aranceles AHS de WITS por país destino y año. El espacio de features
 
 ## 2. Problema y objetivos
 
-Cuantificar y predecir cómo un shock arancelario se propaga al precio efectivo y
+Descubrir y cuantificar cómo un shock arancelario se propaga al precio efectivo y
 al margen, identificando qué segmentos **producto×mercado** son más vulnerables
 y estimando la magnitud del traspaso (pass-through completo vs. absorción en
 margen). El mismo catálogo enfrenta tasas distintas según el mercado destino:
@@ -273,8 +273,9 @@ margen). El mismo catálogo enfrenta tasas distintas según el mercado destino:
 2. Construir una variable objetivo: `Ganancia_Neta_Arancelaria =
    Order Profit Per Order − (Avg_Tariff_Rate/100) × Sales`, y el **precio
    efectivo realizado** `Precio_Efectivo = Sales / Order Item Quantity`.
-3. Segmentar celdas producto×mercado en un espacio latente no lineal, perfilar
-   cada segmento y cuantificar la absorción bajo escenarios de traspaso φ.
+3. Segmentar las celdas producto×mercado en categorías de rentabilidad/
+   vulnerabilidad, perfilar cada segmento y cuantificar la absorción bajo
+   escenarios de traspaso φ.
 
 ## 3. Preparación de datos
 
@@ -325,10 +326,11 @@ cae ~3.8 USD por orden y las órdenes en pérdida pasan de 18.7 % a 20.9 %.
 ![Matriz de correlación]({fig}/eda_correlacion.png)
 
 La correlación lineal arancel ↔ ganancia neta es débil
-(r = {s['r_tariff']:+.3f}, r² = {s['r_tariff']**2:.1%}): el efecto del arancel es
-multiplicativo y está condicionado al volumen y al mercado. Esa ausencia de
-relación lineal marginal es justamente lo que motiva un espacio latente
-**no lineal** (UMAP) en lugar de métodos puramente lineales.
+(r = {s['r_tariff']:+.3f}, r² = {s['r_tariff']**2:.1%}): la variable objetivo es
+multiplicativa por construcción (`Ganancia_Neta = Beneficio − arancel×Ventas`),
+de modo que el arancel por sí solo no explica el margen de forma lineal. Esto
+caracteriza al **target**, no a la geometría del vector de características, que es
+de baja dimensión y aproximadamente lineal (PCA ofrece ejes interpretables).
 
 ## 6. Modelado
 
@@ -351,12 +353,14 @@ esperable con silueta moderada.
 
 ### 6.3 Proyecciones
 
-| PCA (lineal, {s['pca_sum']:.1%} var.) | UMAP (no lineal) |
+| PCA — proyección principal ({s['pca_sum']:.1%} var.) | UMAP — vista secundaria |
 |---|---|
 | ![PCA]({fig}/proyeccion_pca.png) | ![UMAP]({fig}/proyeccion_umap.png) |
 
-UMAP revela islas discretas que la proyección lineal no separa, confirmando la
-estructura no lineal anticipada en el EDA.
+**PCA es la proyección principal**: sus ejes son interpretables (PC1 ≈ arancel,
+PC2 ≈ retraso) y reconstruye la mayor parte de la información. **UMAP** se ofrece
+como vista 2D secundaria, que compacta los grupos para reducir el solapamiento
+visual; no implica que los datos sean no lineales.
 
 ## 7. Resultados: perfil de segmentos
 

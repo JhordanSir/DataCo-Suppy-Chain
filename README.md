@@ -237,11 +237,14 @@ documenta en [`outputs/tables/leakage_audit.md`](outputs/tables/leakage_audit.md
 Al aplicar aranceles, la mediana del beneficio por orden **cae ~3.8 USD** y las
 órdenes en pérdida pasan de **18.7 % a 20.9 %**.
 
-### Estructura no lineal
+### Correlación débil = target multiplicativo (no datos no lineales)
 
 La correlación lineal arancel ↔ ganancia neta es **débil** (r = −0.16,
-r² = 2.6 %), pero el objetivo es multiplicativo por construcción. Esto justifica
-un espacio latente **no lineal** (UMAP) frente a métodos puramente lineales.
+r² = 2.6 %), pero esto refleja que la **variable objetivo es multiplicativa por
+construcción** (`Ganancia_Neta = Beneficio − arancel×Ventas`), **no** que la
+geometría de los datos sea no lineal. El vector de características es de baja
+dimensión y aproximadamente lineal: **PCA es la proyección principal** (ejes
+interpretables ≈ arancel/retraso) y **UMAP** se usa como **vista 2D secundaria**.
 
 | Selección de *k* | Proyección UMAP por clúster |
 |---|---|

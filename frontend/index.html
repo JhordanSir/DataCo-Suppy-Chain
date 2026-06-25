@@ -10,7 +10,10 @@
 <body>
   <header id="topbar">
     <div class="brand">🌐 AMLLAP — <span class="accent">Resiliencia / Pass-through Arancelario</span></div>
-    <div id="meta" class="meta">cargando…</div>
+    <div class="topbar-right">
+      <span id="meta" class="meta">cargando…</span>
+      <button type="button" id="doc-btn" class="doc-btn" title="Cómo funciona y qué significa cada vista">📖 Documentación</button>
+    </div>
   </header>
 
   <main class="grid">
@@ -25,8 +28,8 @@
           </select>
         </label>
         <span class="proj-only">Proyección:
-          <label><input type="radio" name="proj" value="umap" checked /> UMAP</label>
-          <label><input type="radio" name="proj" value="pca" /> PCA</label>
+          <label><input type="radio" name="proj" value="pca" checked /> PCA</label>
+          <label><input type="radio" name="proj" value="umap" /> UMAP</label>
         </span>
         <label class="sel proj-only">Color
           <select id="colorby">
@@ -107,6 +110,14 @@
       <div class="caption" id="q4-cap"></div>
     </section>
   </main>
+
+  <!-- Panel de documentación (modal on-demand; se llena dinámicamente) -->
+  <div id="doc-modal" class="modal hidden">
+    <div class="modal-card">
+      <button type="button" id="doc-close" class="modal-close" title="Cerrar (Esc)">✕</button>
+      <div id="doc-body"></div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

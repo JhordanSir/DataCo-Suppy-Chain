@@ -110,13 +110,47 @@ html, body {
 /* textos SVG */
 .note { fill: var(--muted); font-size: 10px; }
 .axis-lbl { fill: var(--muted); font-size: 10.5px; font-weight: bold; }
-.quad-lbl { fill: var(--muted); font-size: 9.5px; opacity: 0.85; }
-.quad-lbl.vuln { fill: var(--red); font-weight: bold; opacity: 1; }
-.quad-lbl.sano { fill: var(--green); font-weight: bold; opacity: 1; }
-.crosshair { stroke: var(--grid); stroke-dasharray: 3 4; opacity: 0.5; }
+.quad-lbl { fill: var(--muted); font-size: 9.5px; opacity: 0.95;
+  paint-order: stroke; stroke: rgba(15,17,23,0.85); stroke-width: 3px; }
+.quad-lbl.vuln { fill: var(--red); font-weight: bold; }
+.quad-lbl.sano { fill: var(--green); font-weight: bold; }
+/* líneas divisorias de cuadrantes en x=0 / y=0 */
+.zeroline { stroke: #6b7280; stroke-width: 1.4px; opacity: 0.9; shape-rendering: crispEdges; }
+.zerolbl { fill: var(--muted); font-size: 9px; }
 
 /* heatmaps (perfil de clúster / correlación) */
 .hm-head { fill: var(--muted); font-size: 10px; }
 .hm-row { font-size: 10px; font-weight: bold; }
 .hm-val { fill: #fff; font-size: 9.5px; paint-order: stroke;
   stroke: rgba(0,0,0,0.5); stroke-width: 2px; }
+
+/* barra superior + botón de documentación */
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+.doc-btn { background: var(--accent); color: #fff; border: none; border-radius: 6px;
+  padding: 5px 11px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.doc-btn:hover { filter: brightness(1.15); }
+
+/* panel/modal de documentación */
+.modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center;
+  justify-content: center; padding: 24px; background: rgba(0,0,0,0.65); }
+.modal-card { position: relative; background: var(--panel); border: 1px solid var(--grid);
+  border-radius: 10px; width: 100%; max-width: 920px; max-height: 88vh; overflow: auto;
+  padding: 22px 26px; box-shadow: 0 12px 44px rgba(0,0,0,0.55); }
+.modal-close { position: absolute; top: 8px; right: 12px; background: transparent; border: none;
+  color: var(--muted); font-size: 18px; cursor: pointer; line-height: 1; }
+.modal-close:hover { color: var(--fg); }
+
+#doc-body h1 { font-size: 20px; margin: 0 0 8px; }
+#doc-body h2 { font-size: 15px; color: var(--accent); margin: 18px 0 6px;
+  border-bottom: 1px solid var(--grid); padding-bottom: 3px; }
+#doc-body h3 { font-size: 13px; margin: 12px 0 4px; color: var(--gold); }
+#doc-body p, #doc-body li { font-size: 13px; line-height: 1.55; }
+#doc-body ul { margin: 4px 0 8px; padding-left: 20px; }
+#doc-body .doc-legend { list-style: none; padding-left: 0; }
+#doc-body .doc-legend li { margin-bottom: 3px; }
+#doc-body code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+#doc-body .muted { color: var(--muted); }
+#doc-body table { border-collapse: collapse; width: 100%; margin: 6px 0 4px; }
+#doc-body td, #doc-body th { border: 1px solid var(--grid); padding: 4px 8px; font-size: 12px;
+  text-align: left; vertical-align: top; }
+#doc-body th { color: var(--muted); font-weight: bold; }

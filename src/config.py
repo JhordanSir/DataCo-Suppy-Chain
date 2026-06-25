@@ -68,7 +68,8 @@ TOOL_DIR.mkdir(parents=True, exist_ok=True)
 #     descuento, volumen) y no geografia -> celdas con comportamiento similar en
 #     distintos mercados quedan juntas (evita "separar por geografia"). El
 #     mercado sigue disponible como etiqueta/filtro/escenario, solo que no
-#     domina la proyeccion. La estructura es no lineal -> UMAP separa mejor.
+#     domina la proyeccion (el vector es de baja dimension y aprox. lineal;
+#     PCA es la proyeccion principal y UMAP una vista secundaria).
 #   True: incluye el mercado; la separacion 2D sube pero es geografica (PCA
 #     domina por las dummies de mercado).
 TOOL_INCLUDE_MARKET: bool = False
