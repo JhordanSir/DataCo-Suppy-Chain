@@ -102,7 +102,7 @@ function renderLatent() {
 
   if (P === "pca") drawPcaAnnotations(svg, x, y, w, h, m);
   else svg.append("text").attr("x", w - m.r).attr("y", m.t + 2).attr("text-anchor", "end")
-    .attr("class", "note").text("UMAP: coordenadas no lineales · cercanía = comportamiento similar");
+    .attr("class", "note").text("UMAP: coordenadas abstractas · cercanía = comportamiento similar");
 
   const hl = state.highlight, sym = d3.symbol();
   svg.append("g").selectAll("path").data(cells).join("path")
@@ -586,7 +586,8 @@ function renderDoc() {
     </ul>
     <h3>PCA vs UMAP</h3>
     <p><b>PCA</b> es lineal y da ejes interpretables (arriba), pero los puntos se
-    <b>solapan</b> un poco porque el comportamiento es no lineal. <b>UMAP</b> no tiene
+    <b>solapan</b> un poco porque el plano retiene el ${pct(m.pca_var_sum ?? 0)} de la
+    varianza y el resto queda fuera. <b>UMAP</b> no tiene
     ejes interpretables (coordenadas abstractas; <i>la cercanía = comportamiento similar</i>)
     pero <b>separa mejor</b> los grupos. La «separación 2D» indica cuán despegados quedan
     los clústeres: <b>UMAP ${(m.sil2d_umap ?? 0).toFixed(2)}</b> vs
@@ -635,7 +636,7 @@ function renderDoc() {
       <tr><td><b>Vulnerabilidad / Erosión</b></td><td>% del beneficio bruto que el arancel destruye.</td></tr>
       <tr><td><b>Clúster (K-means)</b></td><td>Grupo de celdas con comportamiento similar.</td></tr>
       <tr><td><b>KNN</b></td><td>Vecinos más parecidos a una celda (valida la calidad del mapa).</td></tr>
-      <tr><td><b>PCA / UMAP</b></td><td>Técnicas que comprimen las 4 variables a un mapa 2D (lineal / no lineal).</td></tr>
+      <tr><td><b>PCA / UMAP</b></td><td>Técnicas que comprimen las 4 variables a un mapa 2D (proyección lineal / proyección de vecindad local).</td></tr>
     </table>
   `);
 }

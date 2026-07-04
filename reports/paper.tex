@@ -5,21 +5,26 @@
 \usepackage[spanish]{babel}
 \usepackage{amsmath}
 \usepackage{cite}
+\usepackage{graphicx}
 \usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,breaklinks=true]{hyperref}
+
+% Marcador de posición para figuras pendientes: al tener la imagen, borrar la
+% línea \figplaceholder y descomentar la línea \includegraphics de esa figura.
+\newcommand{\figplaceholder}[2]{\fbox{\parbox[c][#1][c]{0.94\linewidth}{\centering\footnotesize\itshape [Insertar aquí: #2]}}}
 
 \begin{document}
 
-\title{Cuantificación visual del traspaso arancelario (\emph{pass-through})
-en cadenas de suministro: un análisis producto$\times$mercado sobre DataCo
-y aranceles AHS de WITS}
+\title{Descubrimiento de segmentos vulnerables y cuantificación del traspaso
+arancelario en cadenas de suministro: un análisis
+producto$\times$mercado sobre DataCo y aranceles AHS de WITS}
 
 \author{
 \IEEEauthorblockN{Jhordan Huamani Huamani}
-\IEEEauthorblockA{[Afiliación]\\
+\IEEEauthorblockA{[Universidad LaSalle]\\
 jhuamanih@ulasalle.edu.pe}
 \and
 \IEEEauthorblockN{Miguel Flores Leon}
-\IEEEauthorblockA{[Afiliación]\\
+\IEEEauthorblockA{[Universidad LaSalle]\\
 mfloresl@ulasalle.edu.pe}
 }
 
@@ -29,139 +34,570 @@ mfloresl@ulasalle.edu.pe}
 Los aranceles erosionan el margen de las cadenas de suministro de forma
 heterogénea: un mismo producto enfrenta tasas distintas según el mercado de
 destino, y el costo adicional puede absorberse en el margen o trasladarse al
-precio efectivo (\emph{pass-through}). Este trabajo presenta un esquema de
-analítica visual que integra 180\,519 órdenes del conjunto \emph{DataCo Smart
-Supply Chain}~\cite{constante2019} con la tasa arancelaria efectiva AHS del
-Banco Mundial~\cite{wits}, adopta la celda producto$\times$mercado como unidad
-de análisis, y combina reducción de dimensionalidad (PCA~\cite{jolliffe2002} y
-UMAP~\cite{mcinnes2018}), segmentación (K-means~\cite{macqueen1967}), validación
-por vecindad (KNN~\cite{cover1967}) y escenarios paramétricos de traspaso
-($\varphi$). El resultado es una herramienta interactiva de pantalla única
-(\emph{back-end} FastAPI + \emph{front-end} D3.js~\cite{bostock2011}) que
-identifica los segmentos producto$\times$mercado más vulnerables y cuantifica
-la magnitud del traspaso frente a la absorción, soportando decisiones de
-\emph{pricing}, \emph{sourcing} y logística.
+precio efectivo (\emph{pass-through})~\cite{amiti2019, fajgelbaum2020}. Este
+trabajo aborda, como un problema de descubrimiento de conocimiento sobre los
+datos, qué segmentos producto$\times$mercado son más vulnerables al arancel y
+qué magnitud de traspaso los caracteriza. Para ello integramos 180\,519 órdenes
+del conjunto \emph{DataCo Smart Supply Chain}~\cite{constante2019} con la tasa
+arancelaria efectiva AHS del Banco Mundial~\cite{wits}, adoptamos la celda
+producto$\times$mercado como unidad de análisis, y aplicamos reducción de
+dimensionalidad (PCA~\cite{jolliffe2002} como proyección principal de ejes
+interpretables y UMAP~\cite{mcinnes2018} como vista complementaria de
+vecindad) junto con agrupamiento no supervisado
+(K-means~\cite{macqueen1967}), validado por vecindad (KNN~\cite{cover1967}),
+para segmentar las celdas; la magnitud del traspaso se cuantifica con un modelo
+paramétrico cerrado ($\varphi$) que contrasta la absorción total con el
+\emph{pass-through} completo. Los resultados se exploran en una herramienta de
+analítica visual interactiva (\emph{back-end} FastAPI + \emph{front-end}
+D3.js~\cite{bostock2011}) que identifica los segmentos más vulnerables y soporta
+su interpretación. El método aísla un segmento de fuga de margen y estima, por
+mercado, el incremento de precio necesario para trasladar el arancel.
 \end{abstract}
 
 \begin{IEEEkeywords}
-analítica visual, pass-through arancelario, cadena de suministro, reducción de
-dimensionalidad, clustering, D3.js.
+descubrimiento de conocimiento, pass-through arancelario, cadena de suministro,
+agrupamiento no supervisado, reducción de dimensionalidad, analítica visual.
 \end{IEEEkeywords}
 
 \section{Introducción}
 
 % ---------------------------------------------------------------------------
-% CONTEXTO
+% CONTEXTO (incertidumbre + datos transaccionales de alta dimensión)
 % ---------------------------------------------------------------------------
-Las cadenas de suministro globales operan bajo una creciente incertidumbre de
-política comercial. Los aranceles, impuestos que un país aplica a los bienes
-importados, se han consolidado como un instrumento frecuente, y un mismo
-catálogo de productos suele venderse a múltiples mercados, cada uno con su
-propia tasa arancelaria efectiva. Las plataformas de comercio y logística
-registran grandes volúmenes de datos transaccionales que incluyen, para cada
-orden, su mercado de destino, precio, ventas, descuento, ganancia y desempeño
-logístico. Analizar estos datos de alta dimensión para comprender cómo el
-arancel se propaga al precio y al margen de los productos es crucial para la
-gestión de la cadena de suministro.
+Las cadenas de suministro globales operan bajo una incertidumbre de política
+comercial creciente~\cite{caldara2020}, en la que los aranceles, cuyo efecto
+sobre precios y márgenes está ampliamente documentado~\cite{amiti2019,
+fajgelbaum2020}, se aplican de forma desigual: un mismo producto enfrenta tasas
+distintas según el mercado de destino. Las plataformas transaccionales registran,
+para cada orden, su mercado, precio, ventas, descuento, ganancia y desempeño
+logístico~\cite{constante2019}, de modo que la información para gestionar la
+cadena vive en datos de alta dimensión, no en un único indicador. Analizar ese
+comportamiento multivariado, y no solo promedios agregados, es hoy la base de
+la optimización \emph{data-driven} en \emph{retail} y logística~\cite{katangoori2026},
+y motiva herramientas de analítica visual orientadas a la decisión
+arancelaria~\cite{nuttah2025}.
 
 % ---------------------------------------------------------------------------
-% MOTIVACIÓN (naturaleza compleja del fenómeno y del dato)
+% PROBLEMA (arranque exacto "El problema es...")
 % ---------------------------------------------------------------------------
-Cuando una tasa arancelaria cambia, lo que constituye un \emph{shock arancelario}, el costo
-adicional no desaparece: el vendedor puede \textbf{absorberlo}, reduciendo su
-margen de ganancia, o \textbf{trasladarlo} al comprador subiendo el precio
-efectivo, fenómeno conocido en la literatura económica como \emph{pass-through}
-(traspaso) arancelario~\cite{amiti2019, fajgelbaum2020}. Sin embargo, este
-efecto no es uniforme: es multiplicativo y está condicionado al volumen de
-ventas, al mercado de destino, a la estructura de costos y a la logística, lo
-que produce interacciones no lineales entre variables. Debido al volumen y la
-complejidad de los datos, su manipulación directa puede desbordar el proceso de
-análisis; se requiere, por tanto, una forma más intuitiva de representar y
-explorar la información.
+El problema es que los aranceles erosionan el margen de forma heterogénea: el
+costo adicional actúa como un impuesto que el vendedor debe absorber en su margen
+o trasladar al precio efectivo (\emph{pass-through})~\cite{amiti2019}, y su
+impacto es multiplicativo y está condicionado al mercado de destino, lo que genera
+interacciones que un análisis lineal agregado no captura. En ese escenario, a los
+gerentes les resulta difícil reconocer qué productos, y en qué mercados, son
+los más afectados: una tabla de promedios oculta la heterogeneidad por segmento y
+diluye justamente las celdas producto$\times$mercado donde el margen se está
+fugando.
 
 % ---------------------------------------------------------------------------
-% ESTADO DEL ARTE Y LIMITACIONES (refuerzo de la motivación)
+% OBJETIVO (arranque exacto "El Objetivo es..."; el "para qué" de negocio)
 % ---------------------------------------------------------------------------
-Los enfoques existentes para analizar el impacto arancelario pueden
-clasificarse en métodos estadísticos, de aprendizaje y basados en
-visualización. Los métodos estadísticos calculan métricas agregadas (promedios,
-regresiones de traspaso~\cite{amiti2019}), pero entregan indicadores estáticos
-que ocultan la heterogeneidad a nivel de segmento. Los métodos de aprendizaje
-(agrupamiento, modelos predictivos) revelan patrones más complejos: sobre el
-propio conjunto \emph{DataCo Smart Supply Chain} se han aplicado clasificadores
-como KNN para predecir el riesgo de entrega tardía~\cite{lolla2023} y
-segmentación de clientes para soportar decisiones de \emph{pricing} y
-logística~\cite{katangoori2026}; no obstante, suelen comportarse como cajas
-negras, sin la interacción que permita interpretarlos.
-Los métodos basados en visualización permiten al analista inspeccionar de forma
-intuitiva las características de los datos; no obstante, hasta donde sabemos, son
-escasos los trabajos que combinan la cuantificación del traspaso arancelario con
-la exploración visual interactiva a nivel \emph{producto$\times$mercado}, siendo
-la herramienta de Nuttah \emph{et~al.}~\cite{nuttah2025} uno de los antecedentes
-más cercanos. Esto motiva la adopción de un enfoque de analítica visual.
+El objetivo es identificar los segmentos producto$\times$mercado más vulnerables a
+un choque arancelario y cuantificar la magnitud del traspaso frente a la
+absorción, para sustentar decisiones estratégicas de \emph{pricing},
+\emph{sourcing} y logística. La meta no es aplicar un algoritmo, sino producir
+conocimiento accionable: aislar dónde el arancel destruye más margen y estimar,
+por mercado, cuánto tendría que subir el precio para trasladarlo. La reducción de
+dimensionalidad y el agrupamiento son, por tanto, el medio para hacer visibles y
+separables esas categorías de vulnerabilidad (no un fin en sí mismos), porque
+tener la herramienta no equivale a usarla con inteligencia: el valor está en la
+interpretación, no en correr el modelo~\cite{rudin2019}.
 
 % ---------------------------------------------------------------------------
-% PROBLEMA (retos)
+% JUSTIFICACIÓN TÉCNICA (PCA proyección principal; UMAP vista complementaria;
+% visualización para decidir; defendible por métricas, sin caja negra)
 % ---------------------------------------------------------------------------
-Identificar qué segmentos producto$\times$mercado son más vulnerables a un
-shock arancelario, y estimar en qué medida éste se traslada al precio efectivo
-frente a cuánto erosiona el margen, plantea retos concretos: (i) la unidad de
-análisis correcta no es el producto aislado, sino la \emph{celda
-producto$\times$mercado}, pues el mismo producto enfrenta tasas distintas según
-el destino; (ii) la estructura del comportamiento es no lineal y un análisis
-tabular, o una proyección puramente lineal, no la revela; y (iii) las
-decisiones de \emph{pricing}, \emph{sourcing} y logística no requieren solo un
-diagnóstico, sino una herramienta que permita simular escenarios y sustentar la
-decisión.
+Ese objetivo guía la elección de la proyección. Se adopta el PCA como proyección
+principal de la herramienta por ser lineal y de ejes
+interpretables~\cite{jolliffe2002}: sobre estos datos sus dos primeros
+componentes se alinean con el arancel y con el retraso logístico, de modo que el
+mapa conserva una lectura directa para quien decide. Al comprimir a dos
+dimensiones, el PCA solapa parcialmente los segmentos (una pérdida que se
+cuantifica en la sección de Modelos); por eso la herramienta ofrece además
+UMAP~\cite{mcinnes2018} como vista complementaria: preserva mejor la vecindad
+local de cada celda y separa los agrupamientos de forma más limpia en el plano.
+Sus coordenadas abstractas son, sin embargo, una forma de \emph{caja negra} que
+no conviene poner al centro de una decisión de alto impacto~\cite{rudin2019}; por
+eso la herramienta abre en el PCA interpretable y acompaña ambas proyecciones de
+métricas de calidad, siguiendo el principio de que la analítica visual debe
+servir a la toma de decisiones~\cite{keim2008, nuttah2025} sin convertirse en una
+caja negra.
 
-% ---------------------------------------------------------------------------
-% OBJETIVO / PROPUESTA
-% ---------------------------------------------------------------------------
-En este trabajo presentamos un esquema de analítica visual para la
-cuantificación del traspaso arancelario, basado en datos transaccionales reales,
-el conjunto \emph{DataCo Smart Supply Chain}~\cite{constante2019} (180\,519
-órdenes, de 2015 a 2018), integrados con la tasa arancelaria efectiva AHS
-(\emph{Effectively Applied Tariff, Simple Average}) del Banco
-Mundial~\cite{wits} por país de destino y año, siguiendo la metodología
-CRISP-DM~\cite{wirth2000}. Adoptamos la celda producto$\times$mercado como
-unidad de análisis y construimos un vector de características de comportamiento,
-normalizado al rango $[0,1]$, que proyectamos a un espacio latente bidimensional
-mediante PCA~\cite{jolliffe2002} y UMAP~\cite{mcinnes2018}. Sobre ese espacio
-segmentamos las celdas con K-means~\cite{macqueen1967} e identificamos
-explícitamente el segmento de mayor fuga de margen, y validamos la calidad del
-espacio mediante vecindad (KNN~\cite{cover1967}). Para estimar el traspaso,
-definimos escenarios paramétricos $\varphi$ que contrastan la absorción total
-($\varphi=0$) con el \emph{pass-through} completo ($\varphi=1$) y cuantifican el
-incremento de precio necesario para trasladar el arancel. Todo ello se integra
-en una herramienta de pantalla única, con \emph{back-end} y \emph{front-end}
-separados, que permite explorar los datos desde el nivel macro hasta el detalle
-granular. La validez del enfoque se confirma mediante el análisis de los
-resultados sobre datos reales.
+\section{Trabajos relacionados}
 
-% ---------------------------------------------------------------------------
-% CONTRIBUCIONES
-% ---------------------------------------------------------------------------
-Las contribuciones específicas de este trabajo son las siguientes:
-\begin{itemize}
-  \item Un \textbf{pipeline de procesamiento y análisis} para la cuantificación
-  del traspaso arancelario, que integra cada orden con su arancel efectivo por
-  destino y año, deriva el precio efectivo y la ganancia neta arancelaria, y
-  construye un vector producto$\times$mercado normalizado a $[0,1]$ con
-  auditoría de fugas de información, dando soporte sólido a la visualización.
+Los antecedentes se organizan en los tres frentes que componen este trabajo
+(el modelo del fenómeno, la visualización y el tipo de dato) y se analizan
+de forma sistemática: qué hace cada trabajo, qué ventajas aporta y qué brecha
+deja abierta que esta propuesta cubre.
 
-  \item Un \textbf{enfoque de representación y segmentación} que proyecta el
-  comportamiento producto$\times$mercado a un espacio latente (PCA/UMAP) y lo
-  agrupa mediante K-means y KNN, implementado sobre
-  \emph{scikit-learn}~\cite{pedregosa2011}, evitando deliberadamente que la
-  geografía domine la proyección y revelando los segmentos de mayor
-  vulnerabilidad (fuga de margen).
+\textbf{Econometría del traspaso arancelario (Amiti \emph{et
+al.}~\cite{amiti2019}; Fajgelbaum \emph{et al.}~\cite{fajgelbaum2020}).}
+\emph{Qué hacen:} estiman econométricamente, sobre microdatos del episodio
+proteccionista de 2018 en EE.UU., cuánto del arancel se trasladó a los precios
+de importación y su costo en bienestar; ambos documentan un traspaso casi
+completo. \emph{Ventajas:} identificación causal rigurosa, cobertura nacional
+y una cuantificación del fenómeno que este trabajo adopta como marco teórico
+del \emph{pass-through}. \emph{Desventajas/brecha:} son análisis \emph{ex
+post} y agregados: no ofrecen a un gestor la resolución
+producto$\times$mercado ni un instrumento para ensayar escenarios intermedios
+de traspaso sobre su propia cartera; nuestra herramienta opera exactamente en
+esa resolución con un parámetro $\varphi$ manipulable.
 
-  \item Una \textbf{herramienta de analítica visual de pantalla única}
-  (\emph{back-end} FastAPI + \emph{front-end} D3.js~\cite{bostock2011}) con
-  cuatro vistas coordinadas y escenarios paramétricos de traspaso ($\varphi$),
-  que soporta el análisis interactivo y la toma de decisiones de \emph{pricing},
-  \emph{sourcing} y logística.
-\end{itemize}
+\textbf{Incertidumbre de política comercial (Caldara \emph{et
+al.}~\cite{caldara2020}).} \emph{Qué hace:} mide, con índices basados en texto
+y modelos econométricos, el efecto real de la incertidumbre de política
+comercial sobre la inversión y la actividad. \emph{Ventajas:} demuestra que el
+costo económico no requiere que el arancel se materialice (la incertidumbre
+basta), lo que motiva instrumentos de anticipación como el nuestro.
+\emph{Desventajas/brecha:} su unidad de análisis es la macroeconomía, no la
+cadena de suministro; no informa qué segmentos internos de una cartera
+absorben el choque, que es la pregunta que este trabajo responde.
+
+\textbf{Analítica visual para decisiones arancelarias (Nuttah \emph{et
+al.}~\cite{nuttah2025}).} \emph{Qué hace:} propone una herramienta de
+analítica visual de apoyo a gerentes y reguladores ante cambios de aranceles
+en cadenas de suministro globales. \emph{Ventajas:} valida en nuestro mismo
+dominio la vía de las vistas coordinadas e interactivas para explorar espacios
+multivariados que un indicador agregado no resume~\cite{keim2008}.
+\emph{Desventajas/brecha:} la decisión se plantea a nivel de cadena o país y
+la visualización no está acoplada a un modelo cuantitativo del traspaso;
+nuestro sistema desciende a la celda producto$\times$mercado y enlaza cada
+vista con la función paramétrica $\varphi$.
+
+\textbf{Interpretabilidad frente a cajas negras (Rudin~\cite{rudin2019}).}
+\emph{Qué hace:} argumenta que en decisiones de alto impacto deben preferirse
+modelos interpretables por construcción antes que cajas negras explicadas a
+posteriori. \emph{Ventajas:} provee el criterio de diseño que gobierna
+nuestras elecciones: PCA como proyección principal de ejes legibles y un
+modelo de traspaso cerrado, sin parámetros entrenados.
+\emph{Desventajas/brecha:} es una posición metodológica general, sin
+instanciación en cadenas de suministro; este trabajo la materializa y asume
+explícitamente su costo (relegar UMAP, de coordenadas abstractas, a vista
+complementaria).
+
+\textbf{Minería de datos transaccionales de suministro (Constante \emph{et
+al.}~\cite{constante2019}; Katangoori~\cite{katangoori2026}).} \emph{Qué
+hacen:} publican el conjunto DataCo y documentan, respectivamente, su uso como
+banco de pruebas de la optimización \emph{data-driven} en \emph{retail} y
+logística. \emph{Ventajas:} un dato transaccional rico (comercial y
+logístico por orden) con evidencia de valor analítico. \emph{Desventajas/%
+brecha:} los estudios sobre este tipo de dato explotan variables internas y no
+integran una fuente externa de política comercial; el cruce de cada orden con
+la tasa arancelaria efectiva AHS y el análisis por celda
+producto$\times$mercado es la contribución diferencial de este trabajo en
+cuanto al dato.
+
+\section{Modelos}
+
+El sistema combina cuatro técnicas no supervisadas y un modelo paramétrico
+cerrado. Todas operan sobre el mismo vector de cuatro atributos de
+comportamiento por celda producto$\times$mercado que se describe en la
+sección siguiente; aquí se precisa el rol de cada modelo y la métrica que lo
+respalda. La Fig.~\ref{fig:modelo} resume cómo se combinan.
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\columnwidth]{figures/diagrama_modelo.png}
+\figplaceholder{5.5cm}{diagrama C del modelo (reports/diagramas.md): matriz 254$\times$4 $\to$ PCA (74.6\,\%) / UMAP / K-means k=4 / KNN k=5 $\to$ modelo $\varphi$}
+\caption{Arquitectura de modelos: sobre la matriz $254\times4$ en $[0,1]$
+operan PCA (proyección principal), UMAP (vista complementaria), K-means
+($k{=}4$) y KNN ($k{=}5$); los segmentos alimentan el modelo paramétrico de
+traspaso $M(\varphi)$.}
+\label{fig:modelo}
+\end{figure}
+
+\textbf{PCA.} El análisis de componentes principales~\cite{jolliffe2002}
+proyecta el vector sobre ejes ortogonales de máxima varianza. Sobre estos
+datos, las dos primeras componentes retienen el 74.6\,\% de la varianza
+(59.4\,\% y 15.2\,\%) y cada una queda dominada por una variable: PC1 por el
+arancel medio y PC2 por la tasa de retraso. Esa alineación convierte al PCA en
+la base interpretable del sistema: los cuadrantes del plano tienen lectura
+directa (arancel alto/bajo $\times$ retraso alto/bajo).
+
+\textbf{UMAP.} UMAP~\cite{mcinnes2018} construye una proyección 2D que
+preserva la vecindad local de cada punto. Se ofrece como vista complementaria
+porque separa mejor los segmentos en el plano: la silueta media calculada
+sobre las coordenadas 2D sube de 0.35 (PCA) a 0.73 (UMAP). Sus ejes, sin
+embargo, son abstractos y sin significado propio; por eso la proyección
+principal de la herramienta es el PCA, y ambas métricas de separación se
+muestran junto al mapa para que el analista sepa qué gana y qué pierde al
+alternar.
+
+\textbf{K-means.} El agrupamiento~\cite{macqueen1967} segmenta las celdas en
+el espacio normalizado de cuatro dimensiones (no sobre la proyección 2D,
+que solo se usa para mirar). El número de grupos $k=4$ proviene de un
+barrido de $k\in[2,8]$ con el criterio de silueta realizado en el pipeline
+analítico del proyecto (que emplea una matriz estandarizada e incluye el
+mercado); la herramienta reutiliza ese $k$ sobre su matriz $[0,1]$ de
+cuatro atributos de comportamiento, donde la silueta final es 0.30.
+
+\textbf{KNN.} Los cinco vecinos más cercanos de una celda~\cite{cover1967} se
+calculan bajo demanda sobre la misma matriz de cuatro dimensiones. Cumplen un
+doble papel: validan la calidad del mapa (los vecinos en el espacio original
+deben verse contiguos en la proyección 2D) y soportan la detección
+de celdas atípicas cuyo vecindario resulta incoherente con su segmento.
+
+\textbf{Modelo de traspaso $\varphi$.} La magnitud del traspaso se cuantifica
+con la función cerrada
+\begin{equation}
+M(\varphi) = B - (1-\varphi)\,\frac{t}{100}\,V,
+\label{eq:phi}
+\end{equation}
+donde $B$ es el beneficio bruto del segmento, $t$ su arancel y $V$ sus ventas;
+$\varphi=0$ representa la absorción total del arancel en el margen y
+$\varphi=1$ el \emph{pass-through} completo al precio. Al ser lineal en
+$\varphi$ y sin parámetros entrenados, el modelo es interpretable por
+construcción (cada valor intermedio tiene lectura económica directa) y
+está alineado con la recomendación de preferir modelos transparentes en
+decisiones de alto impacto~\cite{rudin2019}.
+
+\section{Descripción general del sistema}
+
+\subsection{Datos y preprocesamiento}
+El insumo es el conjunto \emph{DataCo Smart Supply Chain}~\cite{constante2019}:
+180\,519 órdenes (2015--2018) de naturaleza \textbf{relacional/transaccional},
+donde cada registro combina atributos comerciales (ventas, precio, descuento,
+ganancia), logísticos (días y riesgo de entrega) y un destino (mercado y país).
+Cada columna es atómica: registra un único hecho indivisible (un monto, una
+tasa, una bandera de retraso), condición que permite la agregación posterior
+sin ambigüedad. El tiempo y el destino son atributos de la orden, no ejes de un
+análisis de series o geoespacial. Cada orden se integra, mediante un \emph{join} por país de
+destino y año, con la tasa arancelaria efectiva AHS del Banco Mundial~\cite{wits},
+previa normalización de los nombres de país a códigos ISO-3.
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\columnwidth]{figures/diagrama_preprocesamiento.png}
+\figplaceholder{5.5cm}{diagrama B de preprocesamiento (reports/diagramas.md): 180\,519 órdenes $\to$ ISO-3 $\to$ join AHS $\to$ leakage $\to$ 151\,951 $\to$ filtro $\geq$30 $\to$ 254 celdas}
+\caption{Flujo de preprocesamiento: de las 180\,519 órdenes crudas a las 254
+celdas producto$\times$mercado, con el \emph{join} arancelario por ISO-3, la
+auditoría de \emph{data leakage} y el control de ruido por soporte mínimo.}
+\label{fig:preproc}
+\end{figure}
+
+Sobre esa base se aplican tres transformaciones críticas
+(Fig.~\ref{fig:preproc}). Primero, se deriva la
+variable objetivo (ganancia neta tras el arancel), $g = b - (t/100)\,v$, con $b$
+el beneficio por orden, $t$ el arancel y $v$ las ventas, junto con el precio
+efectivo realizado (ventas por unidad). Segundo, se depuran las órdenes sin
+arancel emparejado y los destinos sin datos fiables, y se auditan y excluyen las
+columnas que filtran el objetivo (\emph{data leakage}); quedan 151\,951 órdenes
+con arancel emparejado (el 84.2\,\% del total original). Tercero, los datos se
+agregan a la unidad de análisis
+(la celda \textbf{producto$\times$mercado}), resumida en un vector de cuatro
+atributos de comportamiento (volumen de ventas, arancel medio, tasa de retraso y
+descuento medio) normalizados al rango $[0,1]$; la geografía se excluye
+deliberadamente del vector para que el análisis capture comportamiento y no
+ubicación. Como control de ruido, las celdas con menos de 30 órdenes se
+descartan, pues sus agregados serían estadísticamente poco fiables. El
+resultado son 254 celdas producto$\times$mercado (111 productos, 5 mercados),
+la matriz sobre la que operan los demás módulos.
+
+\subsection{Pipeline del sistema}
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\columnwidth]{figures/diagrama_pipeline.png}
+\figplaceholder{5cm}{diagrama A del pipeline (reports/diagramas.md): CSV+WITS $\to$ back-end Python/FastAPI $\to$ latent.json $\to$ front-end D3.js con linqueo}
+\caption{Pipeline del sistema: el \emph{back-end} (Python) prepara y modela los
+datos y publica el artefacto \texttt{latent.json} vía FastAPI; el
+\emph{front-end} (D3.js) lo consume en cuatro vistas coordinadas, con KNN y
+escenarios $\varphi$ calculados bajo demanda. El flujo convierte los CSV crudos
+en conocimiento accionable (segmentos vulnerables y $\varphi^{*}$ de
+equilibrio) para decisiones de \emph{pricing} y \emph{sourcing}.}
+\label{fig:pipeline}
+\end{figure}
+
+El sistema sigue la metodología CRISP-DM~\cite{wirth2000} y separa el
+procesamiento de la visualización en dos capas (Fig.~\ref{fig:pipeline}). El \textbf{back-end}, en Python,
+ejecuta el pipeline (adquisición, preparación y modelado) y persiste un artefacto
+compacto por celda producto$\times$mercado que contiene sus coordenadas en el
+espacio latente (PCA como proyección principal interpretable y UMAP como
+vista complementaria), su segmento (K-means) y sus métricas
+descriptivas (arancel, precio efectivo, margen y vulnerabilidad). Una API
+(FastAPI) expone ese artefacto como JSON y calcula \textbf{bajo demanda} los
+vecinos más cercanos (KNN) y los escenarios de traspaso $\varphi$. El
+\textbf{front-end}, en D3.js~\cite{bostock2011}, consume esos servicios y presenta
+una interfaz de pantalla única con vistas coordinadas. El dato viaja así desde los
+CSV crudos, pasa por el modelado en el \emph{back-end} y llega al analista como un
+mapa interactivo en el que cada acción se procesa y responde en tiempo real.
+
+\subsection{Tareas de análisis}
+El sistema se diseña para que un analista de \emph{pricing} o de cadena de
+suministro realice tres tareas de descubrimiento, no de conteo:
+\begin{enumerate}
+  \item \textbf{Identificar} los segmentos producto$\times$mercado donde el
+  arancel destruye más margen, caracterizándolos por su \emph{firma multivariable}
+  (la combinación de arancel, retraso logístico, descuento y volumen) en el
+  espacio latente.
+  \item \textbf{Contrastar} la absorción en margen frente al traspaso al precio
+  efectivo por mercado, modulando el parámetro de traspaso $\varphi$ para estimar
+  cuánto tendría que subir el precio antes de comprometer la rentabilidad de cada
+  segmento.
+  \item \textbf{Detectar} celdas atípicas dentro de un segmento inspeccionando la
+  coherencia de sus vecinos más cercanos (KNN), para distinguir un comportamiento
+  arancel--logístico compartido de una anomalía individual.
+\end{enumerate}
+
+\section{Diseño visual}
+
+\begin{figure*}[t]
+\centering
+% \includegraphics[width=\textwidth]{figures/vista_general.png}
+\figplaceholder{7cm}{captura de pantalla completa de la herramienta: los 4 cuadrantes (Q1 espacio latente con leyenda, Q2 ficha/perfil, Q3 población/correlación, Q4 traspaso $\varphi$) con una celda seleccionada y sus anillos KNN}
+\caption{Vista general de la herramienta (pantalla única): Q1 espacio latente
+con leyenda de clústeres, Q2 ficha de detalle/perfil de segmento, Q3
+población/correlación y Q4 simulador de traspaso $\varphi$. Toda selección se
+propaga entre cuadrantes (linqueo).}
+\label{fig:tool}
+\end{figure*}
+
+La herramienta presenta la matriz de 254 celdas producto$\times$mercado en una
+\emph{única pantalla} organizada en cuatro cuadrantes coordinados (Q1--Q4;
+Fig.~\ref{fig:tool}); cada
+cuadrante ofrece dos vistas seleccionables sobre los mismos datos. La
+Fig.~\ref{fig:encoding} resume la codificación visual de las dos vistas
+centrales.
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\columnwidth]{figures/diagrama_encoding.png}
+\figplaceholder{5cm}{diagrama D de encoding (reports/diagramas.md): Q1 (X=PC1$\approx$arancel, Y=PC2$\approx$retraso, color=clúster/vulnerabilidad, tamaño=volumen, forma=clúster) y Q4 (barras real vs $\varphi$; curva de traspaso)}
+\caption{Codificación visual de Q1 (posición, color, tamaño y forma) y de Q4
+(barras real vs.\ $\varphi$ y curva de traspaso con punto de equilibrio
+$\varphi^{*}$).}
+\label{fig:encoding}
+\end{figure} El diseño sigue
+el paradigma de la analítica visual, en el que la exploración se apoya en vistas
+múltiples enlazadas y en la interacción directa antes que en un único gráfico
+estático~\cite{keim2008}, y se implementa en D3.js~\cite{bostock2011}. El principio
+rector es el \textbf{linqueo (linking)}: toda selección en un cuadrante se propaga a
+los demás, de modo que el conjunto no es una colección de gráficos sino un sistema
+para las tres tareas de análisis definidas antes: \textbf{Identificar} (T1),
+\textbf{Contrastar} (T2) y \textbf{Detectar} (T3).
+
+\subsection{Q1: espacio latente y relación arancel--margen}
+\textbf{Propósito.} Es el mapa de entrada: sitúa cada celda producto$\times$mercado
+según su comportamiento multivariable para revelar dónde se concentra la erosión de
+margen y qué celdas se parecen entre sí. \textbf{Codificación.} En la vista
+\emph{Espacio latente} (un diagrama de dispersión), el \textbf{eje X} y el
+\textbf{eje Y} son las dos primeras componentes principales; sobre estos datos PC1
+($\approx$ arancel) gobierna el eje X y PC2 ($\approx$ retraso logístico) el eje Y,
+de modo que las líneas divisorias en $x{=}0$ e $y{=}0$ parten el plano en cuatro
+cuadrantes interpretables (arriba-derecha $=$ arancel y retraso altos $=$
+\emph{vulnerable}; abajo-izquierda $=$ ambos bajos $=$ \emph{sano}). El
+\textbf{color} codifica el clúster o, de forma alternativa, la vulnerabilidad
+(escala de rojos, intenso $=$ más erosión); el \textbf{tamaño} del punto codifica el
+volumen de ventas y la \textbf{forma} repite el clúster para lectura sin color.
+La proyección principal (y vista por defecto) es el PCA, lineal e
+interpretable~\cite{jolliffe2002}; un selector permite cambiar a UMAP, vista
+complementaria que compacta los grupos y reduce el solape
+visual~\cite{mcinnes2018}. La segunda vista del cuadrante,
+\emph{Arancel vs.\ margen}, sustituye los ejes latentes por dos variables directas:
+\textbf{eje X} $=$ arancel AHS (\%) y \textbf{eje Y} $=$ margen (\%), para leer la
+relación sin abstracción. \textbf{Justificación.} Se eligió la dispersión porque
+preserva la posición individual de cada una de las 254 celdas y su proximidad; el
+par PCA/UMAP resuelve la tensión entre ejes interpretables y separación visual sin
+obligar a elegir uno solo. \textbf{Tareas.} Soporta \textbf{T1} (identificar los
+segmentos vulnerables por su firma multivariable y su cuadrante) y \textbf{T3}
+(inspeccionar los vecinos de una celda). \textbf{Interacciones.} Al hacer
+\emph{clic} en un punto se consultan sus cinco vecinos más cercanos
+(KNN~\cite{cover1967}), que se resaltan con anillos, y se abre su ficha en Q2; el
+\emph{clic} en la leyenda atenúa todos los puntos salvo los de un clúster; el paso
+del cursor muestra el detalle numérico de la celda.
+
+\subsection{Q2: ficha de detalle y perfil de segmento}
+\textbf{Propósito.} Explica una celda o un segmento en profundidad, una vez que Q1 o
+Q3 han dirigido la atención. \textbf{Codificación e interacción.} La vista
+\emph{Detalle} es una ficha tabular que contrasta la celda seleccionada con el
+promedio de su clúster (arancel, precio efectivo, precio al comprador y margen bajo
+el escenario $\varphi$, vulnerabilidad y volumen) y lista sus vecinos KNN; se
+actualiza de forma automática con la selección de Q1 y con el deslizador de
+$\varphi$, por lo que soporta \textbf{T2} (leer, para una celda concreta, cuánto
+margen se recupera al trasladar el arancel) y \textbf{T3} (verificar la coherencia
+de sus vecinos). La vista \emph{Perfil de clúster} es un \emph{mapa de calor} de
+clúster $\times$ variable: las \textbf{filas} son los clústeres, las
+\textbf{columnas} las seis variables (arancel, retraso, descuento, volumen, margen,
+erosión) y el \textbf{color} es el $z$-score de cada variable entre clústeres
+(rojo $=$ por encima de la media, azul $=$ por debajo), con el valor real impreso en
+cada celda. \textbf{Justificación.} El mapa de calor se prefiere a un gráfico de
+barras porque permite comparar de un vistazo la \emph{firma} completa de los cuatro
+segmentos sobre las seis variables a la vez, que es justo lo que pide \textbf{T1}. El
+cursor revela el valor y el $z$-score de cada celda.
+
+\subsection{Q3: población y correlación}
+\textbf{Propósito.} Aporta el contexto agregado que las vistas por celda no muestran:
+cómo se reparte la población de celdas y cómo se relacionan las variables.
+\textbf{Codificación.} La vista \emph{Población} es un gráfico de barras con el
+\textbf{eje X} $=$ categoría (mercado, clúster, tramo de arancel o de vulnerabilidad,
+según un selector) y el \textbf{eje Y} $=$ número de celdas; el color marca el
+clúster cuando procede. La vista \emph{Correlación} es una matriz de Pearson entre
+las seis variables, con el \textbf{color} en escala divergente (rojo $=+1$, azul
+$=-1$) y el coeficiente impreso. \textbf{Tareas.} Ambas apoyan \textbf{T1}: la
+población localiza dónde se acumulan las celdas más vulnerables y la matriz revela
+qué variables componen la firma de erosión (p.\,ej.\ la covariación
+arancel--margen). \textbf{Interacción y linqueo.} El rasgo de diseño clave es el
+\textbf{linqueo inverso}: al hacer \emph{clic} en una barra de \emph{Población}, las
+celdas de esa categoría se iluminan en el mapa de Q1, cerrando el ciclo
+agregado~$\rightarrow$~individual. El cursor detalla cada barra y cada celda de la
+matriz.
+
+\subsection{Q4: simulador de traspaso $\varphi$}
+\textbf{Propósito.} Es el instrumento de cuantificación: convierte el parámetro de
+traspaso $\varphi$ en una consecuencia visible sobre el margen. \textbf{Codificación.}
+La vista \emph{Barras (real vs.\ $\varphi$)} agrupa por segmento (mercado, clúster o
+producto): el \textbf{eje X} son los segmentos y el \textbf{eje Y} el margen
+(\% de ventas); cada segmento muestra dos barras: gris $=$ margen real con
+absorción total ($\varphi{=}0$) y de color $=$ margen bajo el $\varphi$ elegido, que
+se vuelve \emph{rojo} si cae por debajo de cero (pérdida). La vista \emph{Curva de
+traspaso} traza, para cada segmento, una recta con el \textbf{eje X} $=
+\varphi\in[0,1]$ y el \textbf{eje Y} $=$ margen (\%); una línea objetivo marca el
+margen del segmento más sano y el punto de corte señala el \textbf{$\varphi$ de
+equilibrio} que cada segmento necesita para alcanzarlo. \textbf{Justificación.} Las
+barras responden a ``¿cuánto margen está en riesgo hoy?'' y la curva a ``¿cuánto
+traspaso hace falta?''; juntas materializan \textbf{T2} sin recurrir a un modelo de
+caja negra, pues el margen es una función paramétrica cerrada y legible.
+\textbf{Interacciones.} El deslizador de $\varphi$, el de la tasa arancelaria
+hipotética, la casilla de arancel real y el selector de agrupación recalculan ambas
+vistas en tiempo real; el deslizador de $\varphi$ además refresca la ficha de Q2.
+
+\subsection{Coordinación entre vistas}
+La coherencia del sistema descansa en un estado de selección compartido que enlaza
+los cuatro cuadrantes: una celda elegida en Q1 fija sus vecinos KNN y su ficha en
+Q2; una barra de Q3 resalta un subconjunto en Q1 (linqueo inverso); y el parámetro
+$\varphi$ de Q4 se refleja de inmediato en la ficha de Q2. Esta coordinación es lo
+que transforma cuatro gráficos en un flujo de descubrimiento: el analista transita
+del patrón agregado (Q3) al mapa de comportamiento (Q1), de ahí al detalle de una
+celda (Q2) y a la cuantificación del traspaso (Q4) sin perder el contexto de su
+selección. La Tabla~\ref{tab:vista-tarea} consolida qué vista soporta cada tarea y
+verifica que las tres tienen respaldo visual.
+
+\begin{table}[t]
+\caption{Consolidación vista--tarea. Cada tarea de análisis (T1 Identificar,
+T2 Contrastar, T3 Detectar) queda cubierta por al menos una vista.}
+\label{tab:vista-tarea}
+\centering
+\footnotesize
+\begin{tabular}{lccc}
+\hline
+\textbf{Vista} & \textbf{T1} & \textbf{T2} & \textbf{T3} \\
+\hline
+Q1 espacio latente (PCA/UMAP) & $\bullet$ & & $\bullet$ \\
+Q1 arancel vs.\ margen        & $\bullet$ & & \\
+Q2 ficha de detalle           & & $\bullet$ & $\bullet$ \\
+Q2 perfil de segmento (mapa de calor) & $\bullet$ & & \\
+Q3 población (barras)         & $\bullet$ & & \\
+Q3 correlación (matriz)       & $\bullet$ & & \\
+Q4 barras real vs.\ $\varphi$ & & $\bullet$ & \\
+Q4 curva de traspaso          & & $\bullet$ & \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Estudio de caso}
+
+Esta sección demuestra el sistema sobre las 254 celdas producto$\times$mercado
+del conjunto integrado. En lugar de un recorrido descriptivo, se presentan tres
+patrones de conocimiento accionable (uno por tarea de análisis, con las
+vistas que la Tabla~\ref{tab:vista-tarea} les asigna), tal como emergen del
+flujo de trabajo de la herramienta. Todas las cifras provienen del artefacto
+que publica el \emph{back-end}; ninguna es hipotética.
+
+\subsection{Patrón 1 (T1): descubrimiento del clúster de fuga de margen}
+Al abrir la herramienta, el mapa PCA de Q1 revela la estructura central del
+problema. El agrupamiento aísla un segmento de \emph{fuga de margen} (C1,
+etiquetado como presión arancelaria--logística con epicentro en Europa) que
+concentra 100 de las 254 celdas: su arancel medio (3.8\,\%) casi quintuplica el
+del segmento sano de arancel bajo (0.8\,\%) y su erosión agregada alcanza el
+36.1\,\% del beneficio bruto, con la tasa de retraso en torno al 55\,\%. Las
+líneas divisorias en $x{=}0$ e $y{=}0$ hacen legible el hallazgo
+(Fig.~\ref{fig:q1caso}): en el
+cuadrante superior derecho (arancel alto $+$ retraso alto) caen 69 celdas, de
+las cuales 49 pertenecen al clúster de fuga y 20 al segmento de margen
+comprimido; \emph{ninguna} celda de los dos segmentos sanos aparece en él.
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\columnwidth]{figures/caso_q1_pca.png}
+\figplaceholder{5.5cm}{captura de Q1 en modo PCA: líneas $x{=}0$/$y{=}0$, etiquetas de cuadrantes (VULNERABLE/SANO) y el clúster de fuga C1 concentrado arriba a la derecha}
+\caption{Patrón 1: el mapa PCA de Q1 aísla el clúster de fuga de margen en el
+cuadrante vulnerable (arancel alto $+$ retraso alto); 49 de las 69 celdas del
+cuadrante pertenecen a ese segmento.}
+\label{fig:q1caso}
+\end{figure} Al
+alternar a la vista complementaria UMAP, el grupo se compacta (silueta 2D 0.73
+frente a 0.35 del PCA) y confirma su cohesión interna; el mapa de calor de Q2
+valida la firma multivariable: la fila de C1 se enciende en rojo
+simultáneamente en arancel y erosión. El conocimiento extraído no es obvio:
+celdas de tecnología y \emph{retail} en Europa, como GoPro HERO3+ Black Edition
+(margen $-1.8$\,\%), DVDs ($-2.7$\,\%) y Nike Fingertrap Max ($-3.0$\,\%, con
+una erosión superior al 400\,\% de su beneficio bruto), operan en pérdida
+neta por la \emph{combinación} arancel--retraso, no por el arancel aislado.
+
+\subsection{Patrón 2 (T2): simulación de \emph{pricing} y punto de equilibrio}
+En Q4, agrupando por mercado, la curva de traspaso convierte el diagnóstico en
+una decisión de precios (Fig.~\ref{fig:q4caso}).
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\columnwidth]{figures/caso_q4_curva.png}
+\figplaceholder{5.5cm}{captura de Q4, vista curva de traspaso agrupada por mercado: rectas margen--$\varphi$, línea objetivo dorada (USCA 12.6\,\%) y puntos de equilibrio $\varphi^{*}$}
+\caption{Patrón 2: curva de traspaso por mercado. Europa parte del margen más
+bajo ($\varphi{=}0$) con la pendiente más pronunciada; la línea objetivo
+(mercado más sano) muestra que ni el traspaso completo la alcanza.}
+\label{fig:q4caso}
+\end{figure} Europa es el segmento más sensible: margen de
+7.0\,\% bajo absorción total ($\varphi{=}0$) y la pendiente más pronunciada
+(3.8 puntos de margen por unidad de $\varphi$). Al desplazar el deslizador a
+$\varphi{=}0.65$, el margen europeo se recupera hasta 9.5\,\% ($+2.5$ puntos) a
+cambio de un incremento de 2.5\,\% en el precio del comprador; igualar a LATAM
+(10.2\,\%) exige $\varphi{=}0.84$; y ni siquiera el traspaso completo
+($\varphi{=}1$, margen 10.8\,\%) alcanza el objetivo del mercado más sano
+(USCA, 12.6\,\%): el arancel europeo no es totalmente compensable vía precio.
+La ficha de Q2 baja el mismo análisis a la celda: GoPro HERO3+ $\times$ Europa
+sale de pérdida a partir de $\varphi^{*}{=}0.48$ ($+1.8$\,\% de precio),
+mientras que Nike Fingertrap $\times$ Europa lo hace recién en
+$\varphi^{*}{=}0.77$ ($+3.0$\,\%); el rango de puntos de equilibrio dentro del
+mismo clúster (de 0.19 a 0.77) cuantifica una heterogeneidad que el promedio
+de mercado ocultaba. El modelo no incorpora elasticidad de la demanda: el
+incremento de precio es el costo visible de cada escenario y su viabilidad
+comercial queda a juicio del analista.
+
+\subsection{Patrón 3 (T3): coherencia y anomalías del vecindario KNN}
+La validación por vecindad arroja primero un resultado global: ninguna celda de
+los segmentos sanos tiene un vecindario dominado por el clúster de fuga, es
+decir, los grupos son coherentes en el espacio original de cuatro atributos y
+el mapa 2D no induce lecturas falsas. La excepción informativa está en la
+frontera: la celda Nike Free 5.0+ Running Shoe $\times$ LATAM aparece asignada
+al segmento de \emph{locomotoras de volumen} (erosión agregada 24.5\,\%), pero
+al seleccionarla en Q1 sus anillos KNN muestran que 3 de sus 5 vecinos más
+cercanos pertenecen al segmento rentable de arancel bajo (erosión 8.6\,\%;
+Fig.~\ref{fig:knncaso}), y
+su ficha en Q2 lo corrobora: margen individual de 10.7\,\%, superior al medio
+de su propio clúster. La celda no es un caso de riesgo oculto sino lo
+contrario: una celda fronteriza cuyo comportamiento real se parece más al
+grupo sano que a su etiqueta. El hallazgo es accionable en ambos sentidos:
+evita aplicarle la política de mitigación de su clúster y, en general,
+enseña que la etiqueta de segmento debe leerse junto al vecindario KNN antes
+de decidir sobre una celda individual.
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\columnwidth]{figures/caso_knn.png}
+\figplaceholder{5.5cm}{captura de Q1 con la celda Nike Free 5.0+ $\times$ LATAM seleccionada (anillo cian) y sus 5 vecinos KNN (anillos dorados), junto a la ficha de Q2 con los chips de vecinos}
+\caption{Patrón 3: validación por vecindad. La celda fronteriza seleccionada
+(anillo cian) muestra 3 de 5 vecinos KNN (anillos dorados) en un segmento
+distinto al suyo; la ficha de Q2 lista los vecinos y sus métricas.}
+\label{fig:knncaso}
+\end{figure}
+
+En conjunto, los tres patrones muestran el sistema operando como instrumento de
+descubrimiento: T1 localiza dónde se fuga el margen y con qué firma, T2
+cuantifica cuánto traspaso requiere cada segmento y celda, y T3 protege la
+decisión individual contra los errores de lectura del agregado.
+
+\section{Conclusiones}
 
 % ===========================================================================
 % BIBLIOGRAFÍA (estilo IEEE; autocontenida, no requiere BibTeX)
@@ -178,24 +614,32 @@ P. D. Fajgelbaum, P. K. Goldberg, P. J. Kennedy, and A. K. Khandelwal, ``The
 return to protectionism,'' \emph{The Quarterly Journal of Economics}, vol. 135,
 no. 1, pp. 1--55, 2020, doi: \href{https://doi.org/10.1093/qje/qjz036}{10.1093/qje/qjz036}.
 
+\bibitem{caldara2020}
+D. Caldara, M. Iacoviello, P. Molligo, A. Prestipino, and A. Raffo, ``The
+economic effects of trade policy uncertainty,'' \emph{Journal of Monetary
+Economics}, vol. 109, pp. 38--59, 2020, doi: \href{https://doi.org/10.1016/j.jmoneco.2019.11.002}{10.1016/j.jmoneco.2019.11.002}.
+
 \bibitem{nuttah2025}
 M. M. Nuttah, O. Holomsha, H. Algabroun, and C. D. Linhares, ``Visual analytics
 for global supply chain decision-making: A tariff-responsive tool for managers
 and policymakers,'' in \emph{Proc. IEEE Int. Conf. Industrial Engineering and
 Engineering Management (IEEM)}, 2025, pp. 445--449.
 
+\bibitem{rudin2019}
+C. Rudin, ``Stop explaining black box machine learning models for high-stakes
+decisions and use interpretable models instead,'' \emph{Nature Machine
+Intelligence}, vol. 1, no. 5, pp. 206--215, 2019, doi: \href{https://doi.org/10.1038/s42256-019-0048-x}{10.1038/s42256-019-0048-x}.
+
+\bibitem{keim2008}
+D. A. Keim, F. Mansmann, J. Schneidewind, J. Thomas, and H. Ziegler, ``Visual
+analytics: Scope and challenges,'' in \emph{Visual Data Mining}, ser. Lecture
+Notes in Computer Science, vol. 4404. Berlin, Heidelberg: Springer, 2008,
+pp. 76--90, doi: \href{https://doi.org/10.1007/978-3-540-71080-6_6}{10.1007/978-3-540-71080-6\_6}.
+
 \bibitem{katangoori2026}
 A. Katangoori, ``An empirical analysis of data-driven supply chain optimization
 in retail and logistics,'' \emph{Supply Chain Analytics}, vol. 14, art. no.
 100206, 2026, doi: \href{https://doi.org/10.1016/j.sca.2026.100206}{10.1016/j.sca.2026.100206}.
-
-\bibitem{lolla2023}
-R. Lolla, M. Harper, J. Lunn, J. Mustafina, J. Assi, C. K. Loy, and
-D. Al-Jumeily, ``Machine learning techniques for predicting risks of late
-delivery,'' in \emph{Data Science and Emerging Technologies (DaSET 2022)},
-ser. Lecture Notes on Data Engineering and Communications Technologies, vol. 165.
-Singapore: Springer, 2023, pp. 343--356, doi:
-\href{https://doi.org/10.1007/978-981-99-0741-0_25}{10.1007/978-981-99-0741-0\_25}.
 
 \bibitem{constante2019}
 F. Constante, F. Silva, and A. Pereira, ``DataCo smart supply chain for big data
@@ -208,7 +652,7 @@ World Bank, ``World Integrated Trade Solution (WITS).'' [Online]. Available:
 \bibitem{wirth2000}
 R. Wirth and J. Hipp, ``CRISP-DM: Towards a standard process model for data
 mining,'' in \emph{Proc. 4th Int. Conf. Practical Applications of Knowledge
-Discovery and Data Mining}, 2000, pp. 29--39.
+Discovery and Data Mining (PADD)}, 2000, pp. 29--39.
 
 \bibitem{jolliffe2002}
 I. T. Jolliffe, \emph{Principal Component Analysis}, 2nd ed. New York, NY, USA:
@@ -233,11 +677,6 @@ Trans. Information Theory}, vol. 13, no. 1, pp. 21--27, 1967, doi: \href{https:/
 M. Bostock, V. Ogievetsky, and J. Heer, ``D$^3$ data-driven documents,''
 \emph{IEEE Trans. Visualization and Computer Graphics}, vol. 17, no. 12,
 pp. 2301--2309, 2011, doi: \href{https://doi.org/10.1109/TVCG.2011.185}{10.1109/TVCG.2011.185}.
-
-\bibitem{pedregosa2011}
-F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,''
-\emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
-[Online]. Available: \url{https://www.jmlr.org/papers/v12/pedregosa11a.html}
 
 \end{thebibliography}
 
