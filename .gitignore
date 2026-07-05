@@ -1,7 +1,14 @@
 # --- Datos (crudos, intermedios y procesados: regenerables con el pipeline) ---
 # Nota: la estructura data/* la auto-crea src/config.py al importarse;
 # en un clon nuevo solo hay que colocar los CSV fuente en data/raw/.
-data/
+# Se ignora TODO data/ EXCEPTO data/processed/tool/latent.json, que es el unico
+# artefacto que la API sirve en runtime y debe viajar en el repo para el deploy.
+data/*
+!data/processed/
+data/processed/*
+!data/processed/tool/
+data/processed/tool/*
+!data/processed/tool/latent.json
 
 # --- Modelos / artefactos serializados (regenerables) ---
 models/
