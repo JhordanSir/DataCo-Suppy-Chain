@@ -18,7 +18,7 @@ import logging
 import country_converter as coco
 import pandas as pd
 
-from src import config
+from src import config, db
 
 # Silencia los WARNING de country_converter: los no-mapeados se capturan
 # explicitamente via `not_found=None` y se reportan al final.
@@ -32,8 +32,17 @@ COUNTRY_COL = "Order Country"
 # Funciones pequenas y testeables
 # ---------------------------------------------------------------------------
 def load_dataco() -> pd.DataFrame:
-    """Carga el CSV crudo de DataCo con el encoding correcto."""
-    return pd.read_csv(config.DATACO_RAW, encoding=config.DATACO_ENCODING)
+    """Carga el dataset crudo de DataCo desde la BD (tabla `orders`).
+
+    Fuente principal: PostgreSQL. Si la base no responde, cae al CSV local
+    (`config.DATACO_RAW`) con un aviso, para no dejar el pipeline sin datos.
+    """
+    try:
+        return db.read_table("orders")
+    except Exception as e:  # conexion caida, tabla ausente, etc.
+        print(f"[aviso] no se pudo leer 'orders' de la BD ({e}); "
+              f"uso el CSV local {config.DATACO_RAW.name}.")
+        return pd.read_csv(config.DATACO_RAW, encoding=config.DATACO_ENCODING)
 
 
 def parse_order_dates(df: pd.DataFrame) -> pd.DataFrame:
@@ -112,7 +121,12 @@ def load_tariffs() -> pd.DataFrame:
     Normaliza los codigos legacy de WITS (ROM, ZAR, SUD, MNT, SER) a ISO-3
     estandar para que el join con 'country_iso3' funcione.
     """
-    tariffs = pd.read_csv(config.TARIFFS_RAW)
+    try:
+        tariffs = db.read_table("tariffs")
+    except Exception as e:
+        print(f"[aviso] no se pudo leer 'tariffs' de la BD ({e}); "
+              f"uso el CSV local {config.TARIFFS_RAW.name}.")
+        tariffs = pd.read_csv(config.TARIFFS_RAW)
     expected = {"partner_name", "partner_iso3", "year", "ahs_simple_average"}
     missing = expected - set(tariffs.columns)
     if missing:

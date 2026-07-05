@@ -25,7 +25,8 @@ __pycache__/
 .venv/
 .ipynb_checkpoints/
 
-# --- Streamlit (secretos del dashboard) ---
+# --- Secretos / credenciales ---
+.env
 .streamlit/secrets.toml
 
 # --- IDE / herramientas / OS ---

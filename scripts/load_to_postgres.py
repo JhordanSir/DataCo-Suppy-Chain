@@ -4,8 +4,7 @@ Carga los CSV del proyecto a PostgreSQL (base `amllap`) vía COPY.
 - Reintenta la codificación (utf-8 -> latin-1: el CSV de DataCo es latin-1).
 - Usa COPY FROM STDIN (rápido) con NaN -> NULL correcto.
 - if_exists='replace': recrea cada tabla (idempotente).
-- NO carga tokenized_access_logs.csv (logs de acceso web, ajenos al análisis
-  arancelario; ver README/guia).
+- Carga TODOS los CSV del proyecto, incluido tokenized_access_logs.csv.
 
 Uso:
     python scripts/load_to_postgres.py
@@ -13,20 +12,23 @@ Uso:
 
 import csv
 import math
+import sys
 from io import StringIO
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
-DB_URL = "postgresql+psycopg2://postgres:ibencita@2.25.157.100:5440/amllap"
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src import db  # noqa: E402  (URL de conexion desde .env, fuente unica)
 
 # (ruta relativa, nombre de tabla, rol)
 JOBS = [
     ("data/raw/DataCoSupplyChainDataset.csv", "orders", "fuente"),
     ("data/raw/DescriptionDataCoSupplyChain.csv", "data_dictionary", "fuente"),
     ("data/raw/tariffs_ahs.csv", "tariffs", "fuente"),
+    ("data/raw/tokenized_access_logs.csv", "access_logs", "fuente"),
     ("data/processed/dataco_merged.csv", "dataco_merged", "derivada"),
     ("data/processed/feature_matrix.csv", "feature_matrix", "derivada"),
     ("data/processed/embeddings_umap.csv", "embeddings_umap", "derivada"),
@@ -68,8 +70,8 @@ def copy_method(table, conn, keys, data_iter):
 
 
 def main() -> None:
-    engine = create_engine(DB_URL)
-    print(f"Conectando a {DB_URL.split('@')[1]} ...")
+    engine = db.get_engine()
+    print(f"Conectando a {db.DB_URL.split('@')[1]} ...")
     results = []
     for rel, table, role in JOBS:
         path = ROOT / rel
@@ -89,8 +91,7 @@ def main() -> None:
             db_n = c.execute(text(f'SELECT COUNT(*) FROM "{table}"')).scalar()
             flag = "OK" if db_n == n else f"DISCREPANCIA (csv={n})"
             print(f"  {table:20} {db_n:>7}  {flag}")
-    print(f"\nListo: {len(results)} tablas en amllap. "
-          "NO se cargó tokenized_access_logs.csv (ajeno al análisis).")
+    print(f"\nListo: {len(results)} tablas en amllap.")
 
 
 if __name__ == "__main__":

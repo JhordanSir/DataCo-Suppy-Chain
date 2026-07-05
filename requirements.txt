@@ -12,3 +12,8 @@ pyarrow
 # --- Herramienta D3.js: back-end FastAPI (src/api.py) ---
 fastapi
 uvicorn[standard]
+
+# --- Base de datos PostgreSQL (fuente del dataset, src/db.py) ---
+sqlalchemy
+psycopg2-binary
+python-dotenv
