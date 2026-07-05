@@ -1,13 +1,20 @@
-# Despliegue con un solo comando (herramienta D3.js: back-end FastAPI + front-end):
-#   docker compose up --build        ->  http://localhost:8000
+# Despliegue con un solo comando (herramienta D3.js: back-end FastAPI + front-end).
+#
+#   docker compose up --build -d      ->  http://localhost:8000   (puerto por defecto)
 #   docker compose down
+#
+# El puerto del HOST es configurable para evitar choques con otros servicios
+# ("port is already allocated"). Cambialo sin editar este archivo:
+#   - inline:   AMLLAP_PORT=8090 docker compose up -d
+#   - o en .env:  AMLLAP_PORT=8090
+# El contenedor SIEMPRE escucha en 8000 por dentro; solo cambia el puerto del host.
 services:
   tool:
     build: .
     image: amllap-tool
     container_name: amllap-tool
     ports:
-      - "8000:8000"
+      - "${AMLLAP_PORT:-8000}:8000"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/"]
