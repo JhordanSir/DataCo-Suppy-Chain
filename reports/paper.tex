@@ -189,7 +189,7 @@ La Fig.~\ref{fig:modelo} resume cómo se combinan.
 \label{fig:modelo}
 \end{figure}
 
-\textbf{PCA.} El análisis de componentes principales~\cite{jolliffe2002}
+PCA. El análisis de componentes principales~\cite{jolliffe2002}
 busca las direcciones en las que los datos varían más y las ordena de mayor a
 menor: cada componente es una de esas direcciones, apunta hacia donde queda más
 varianza sin explicar y es perpendicular a las demás. En estos
@@ -206,7 +206,7 @@ características (por ejemplo con atributos de categoría de producto o de
 estacionalidad, o con más transformaciones) para subir ese porcentaje sin perder
 legibilidad queda como trabajo futuro (Sec.~\ref{sec:conclusiones}).
 
-\textbf{UMAP.} UMAP~\cite{mcinnes2018} conecta cada celda con sus vecinos más
+UMAP~\cite{mcinnes2018} conecta cada celda con sus vecinos más
 cercanos (aquí, 15) formando un grafo, y luego busca acomodar los puntos en 2D
 respetando esa vecindad. Lo ofrecemos como vista
 complementaria porque separa mejor los segmentos en el plano: la silueta media
@@ -220,7 +220,7 @@ puntos, un vecindario ni tan pequeño que fragmente el mapa ni tan grande que lo
 aplane, y como UMAP es solo la vista complementaria, el resultado no depende de
 forma crítica de ese valor.
 
-\textbf{K-means.} El agrupamiento~\cite{macqueen1967} reparte las celdas en grupos
+K-means. El agrupamiento~\cite{macqueen1967} reparte las celdas en grupos
 tratando de que cada una quede lo más cerca posible del centro (centroide) de su
 grupo; para eso repite dos pasos, asignar cada celda al centro más cercano y
 recalcular los centros (algoritmo de Lloyd). Como mide distancias, hay que poner
@@ -236,13 +236,13 @@ comportamiento, donde la silueta final es 0.30. Todos los pasos estocásticos us
 una semilla fija (\texttt{random\_state}$=$42, con \texttt{n\_init}$=$10
 reinicios).
 
-\textbf{KNN.} El método de los vecinos más cercanos~\cite{cover1967} no necesita
+KNN. El método de los vecinos más cercanos~\cite{cover1967} no necesita
 entrenarse: para una celda, mide su distancia a todas las demás en la matriz
 $[0,1]$ de cuatro dimensiones y se queda con las cinco más próximas, bajo demanda. Cumple dos funciones: valida la calidad del mapa (los
 vecinos en el espacio original deberían verse juntos en la proyección 2D) y ayuda
 a detectar celdas atípicas, cuyo vecindario no encaja con su segmento.
 
-\textbf{Modelo de traspaso $\varphi$.} La magnitud del traspaso la calculamos
+Modelo de traspaso $\varphi$. La magnitud del traspaso la calculamos
 con la función cerrada
 \begin{equation}
 M(\varphi) = B - (1-\varphi)\,\frac{t}{100}\,V,
@@ -265,7 +265,7 @@ intermedios que su análisis \emph{ex post} no ofrece.
 
 \subsection{Datos y preprocesamiento}
 El insumo es el conjunto \emph{DataCo Smart Supply Chain}~\cite{constante2019}:
-180\,519 órdenes (2015--2018) de tipo \textbf{relacional/transaccional},
+180\,519 órdenes (2015--2018) de tipo relacional/transaccional,
 donde cada registro junta atributos comerciales (ventas, precio, descuento,
 ganancia), logísticos (días y riesgo de entrega) y un destino (mercado y país).
 Cada columna es atómica, es decir, guarda un único hecho indivisible (un monto,
@@ -308,7 +308,7 @@ para que ninguna variable contenga el margen que queremos caracterizar.
 Después de esta limpieza quedan 151\,951 órdenes con arancel emparejado (el
 84.2\,\% del total original). Tercero, agregamos los datos
 a la unidad de análisis
-(la celda \textbf{producto$\times$mercado}), resumida en un vector de cuatro
+(la celda producto$\times$mercado), resumida en un vector de cuatro
 atributos de comportamiento (volumen de ventas, arancel medio, tasa de retraso y
 descuento medio) normalizados al rango $[0,1]$; dejamos fuera la geografía a
 propósito, para que el análisis capture comportamiento y no
@@ -328,15 +328,15 @@ que son la matriz sobre la que trabajan los demás módulos.
 
 El sistema sigue la metodología CRISP-DM~\cite{wirth2000} y separa el
 procesamiento de la visualización en dos capas (Fig.~\ref{fig:pipeline}). La
-\textbf{capa de procesamiento} (\emph{back-end}), en Python,
+capa de procesamiento (\emph{back-end}), en Python,
 ejecuta el pipeline (adquisición, preparación y modelado) y guarda un artefacto
 compacto por celda producto$\times$mercado con sus coordenadas en el
 espacio latente (PCA como proyección principal interpretable y UMAP como
 vista complementaria), su segmento (K-means) y sus métricas
 descriptivas (arancel, precio efectivo, margen y vulnerabilidad). Una API
-(FastAPI) expone ese artefacto como JSON y calcula \textbf{bajo demanda} los
+(FastAPI) expone ese artefacto como JSON y calcula bajo demanda los
 vecinos más cercanos (KNN) y los escenarios de traspaso $\varphi$. La
-\textbf{capa de visualización} (\emph{front-end}), en D3.js~\cite{bostock2011},
+capa de visualización (\emph{front-end}), en D3.js~\cite{bostock2011},
 consume esos servicios y muestra
 una interfaz de una sola pantalla con vistas coordinadas. Así, el flujo va de los
 CSV crudos al modelado en la capa de procesamiento y de ahí a un mapa interactivo
@@ -359,7 +359,7 @@ se busca):
   \emph{resumir} el comportamiento de las 254 celdas y \emph{comparar} las firmas
   de los segmentos. \emph{Es necesaria} porque, sin localizar primero el segmento
   vulnerable, cualquier decisión de precio (T2) se aplicaría sobre una cartera
-  indiferenciada; \emph{produce} las \textbf{características} del segmento de fuga
+  indiferenciada; \emph{produce} las características del segmento de fuga
   de margen y su firma multivariable de arancel, retraso, descuento y volumen; y
   \emph{se vincula al objetivo} al señalar dónde el arancel más erosiona la
   rentabilidad, que es el punto de partida de toda la decisión.
@@ -367,14 +367,14 @@ se busca):
   la absorción frente al traspaso al precio, \emph{derivando} el margen bajo cada
   escenario $\varphi$. \emph{Es necesaria} porque el promedio global de aranceles
   oculta el impacto real sobre el margen de cada mercado ante escenarios simulados;
-  \emph{produce} la \textbf{tendencia} del margen respecto a $\varphi$ (la
+  \emph{produce} la tendencia del margen respecto a $\varphi$ (la
   exposición arancelaria) y el punto de equilibrio en que cada segmento deja de
   operar en pérdida; y \emph{se vincula al objetivo} al permitir decidir cuánto
   subir el precio o cuánto renegociar con el proveedor para mitigar la erosión.
   \item \textbf{Detectar} (T3): \emph{explorar} las celdas para \emph{identificar}
   un caso y \emph{compararlo} con sus vecinos más cercanos (KNN). \emph{Es
   necesaria} porque aplicar la política de un segmento a una celda mal etiquetada
-  sería un error costoso; \emph{produce} los \textbf{valores atípicos} cuyo
+  sería un error costoso; \emph{produce} los valores atípicos cuyo
   vecindario contradice su etiqueta de segmento; y \emph{se vincula al objetivo}
   al validar la decisión individual antes de actuar sobre una celda concreta.
 \end{enumerate}
@@ -416,17 +416,16 @@ $\varphi^{*}$).}
 el paradigma de la analítica visual, donde la exploración se apoya en varias
 vistas enlazadas y en la interacción directa, y no en un solo gráfico
 estático~\cite{keim2008}; lo implementamos en D3.js~\cite{bostock2011}. La idea
-principal es el \textbf{linqueo (linking)}: toda selección en un cuadrante se
+principal es el linqueo: toda selección en un cuadrante se
 propaga a los demás, así que el conjunto no es una colección de gráficos sueltos
 sino un sistema para las tres tareas de análisis que definimos antes:
 \textbf{Identificar} (T1), \textbf{Contrastar} (T2) y \textbf{Detectar} (T3).
 
-\subsection{Q1: espacio latente y relación arancel--margen}
-\textbf{Propósito.} Es el mapa de entrada: ubica cada celda producto$\times$mercado
+\subsection{Q1: espacio latente y relación arancel--margen}Propósito. Es el mapa de entrada: ubica cada celda producto$\times$mercado
 según su comportamiento multivariable para mostrar dónde se concentra la erosión de
-margen y qué celdas se parecen entre sí. \textbf{Codificación.} En la vista
-\emph{Espacio latente} (un diagrama de dispersión), el \textbf{eje X} y el
-\textbf{eje Y} son las dos primeras componentes principales; en estos datos PC1
+margen y qué celdas se parecen entre sí. Codificación. En la vista
+\emph{Espacio latente} (un diagrama de dispersión), el eje X y el
+eje Y son las dos primeras componentes principales; en estos datos PC1
 ($\approx$ arancel) manda en el eje X y PC2 ($\approx$ retraso logístico) en el eje Y,
 de modo que las líneas divisorias en $x{=}0$ e $y{=}0$ parten el plano en cuatro
 cuadrantes interpretables. La vulnerabilidad se lee sobre todo en el eje
@@ -434,43 +433,43 @@ horizontal: la mitad derecha (arancel alto) concentra la fuga de margen y la
 izquierda (arancel bajo) el segmento sano; el eje vertical (retraso) ordena las
 celdas pero no separa lo vulnerable de lo sano, que además depende del volumen,
 codificado en el tamaño del punto. El
-\textbf{color} indica el clúster o, si se prefiere, la vulnerabilidad
-(escala de rojos, cuanto más intenso más erosión); el \textbf{tamaño} del punto indica el
-volumen de ventas y la \textbf{forma} repite el clúster para poder leerlo sin color.
+color indica el clúster o, si se prefiere, la vulnerabilidad
+(escala de rojos, cuanto más intenso más erosión); el tamañodel punto indica el
+volumen de ventas y la forma repite el clúster para poder leerlo sin color.
 La proyección principal (y vista por defecto) es el PCA, lineal e
 interpretable~\cite{jolliffe2002}; con un selector se puede pasar a UMAP, la vista
 complementaria que compacta los grupos y reduce el solape
 visual~\cite{mcinnes2018}. La segunda vista del cuadrante,
 \emph{Arancel vs.\ margen}, cambia los ejes latentes por dos variables directas:
-\textbf{eje X} $=$ arancel AHS (\%) y \textbf{eje Y} $=$ margen (\%), para leer la
-relación sin abstracción. \textbf{Justificación.} Elegimos la dispersión porque
+eje X $=$ arancel AHS (\%) y eje Y $=$ margen (\%), para leer la
+relación sin abstracción. Justificación. Elegimos la dispersión porque
 mantiene la posición individual de cada una de las 254 celdas y su cercanía; el
 par PCA/UMAP resuelve la tensión entre ejes interpretables y separación visual sin
-obligarnos a elegir uno solo. \textbf{Tareas.} Soporta \textbf{T1} (identificar los
-segmentos vulnerables por su firma multivariable y su cuadrante) y \textbf{T3}
-(mirar los vecinos de una celda). \textbf{Interacciones.} Al hacer
+obligarnos a elegir uno solo. Tareas. Soporta T1 (identificar los
+segmentos vulnerables por su firma multivariable y su cuadrante) y T3
+(mirar los vecinos de una celda). Interacciones. Al hacer
 \emph{clic} en un punto se consultan sus cinco vecinos más cercanos
 (KNN~\cite{cover1967}), que se resaltan con anillos, y se abre su ficha en Q2; el
 \emph{clic} en la leyenda atenúa todos los puntos salvo los de un clúster; y al
 pasar el cursor se ve el detalle numérico de la celda.
 
 \subsection{Q2: ficha de detalle y perfil de segmento}
-\textbf{Propósito.} Explica a fondo una celda o un segmento, una vez que Q1 o
-Q3 dirigieron la atención hacia ellos. \textbf{Codificación e interacción.} La vista
+Propósito. Explica a fondo una celda o un segmento, una vez que Q1 o
+Q3 dirigieron la atención hacia ellos. Codificación e interacción. La vista
 \emph{Detalle} es una ficha en forma de tabla que compara la celda seleccionada con el
 promedio de su clúster (arancel, precio efectivo, precio al comprador y margen bajo
 el escenario $\varphi$, vulnerabilidad y volumen) y lista sus vecinos KNN; se
 actualiza sola cuando cambia la selección en Q1 o el deslizador de
-$\varphi$, así que soporta \textbf{T2} (ver, para una celda concreta, cuánto
-margen se recupera al trasladar el arancel) y \textbf{T3} (revisar la coherencia
+$\varphi$, así que soporta T2 (ver, para una celda concreta, cuánto
+margen se recupera al trasladar el arancel) y T3 (revisar la coherencia
 de sus vecinos). La vista \emph{Perfil de clúster} es un \emph{mapa de calor} de
-clúster $\times$ variable: las \textbf{filas} son los clústeres, las
-\textbf{columnas} las seis variables (arancel, retraso, descuento, volumen, margen,
-erosión) y el \textbf{color} es el $z$-score de cada variable entre clústeres
+clúster $\times$ variable: las filas son los clústeres, las
+columnas las seis variables (arancel, retraso, descuento, volumen, margen,
+erosión) y el color es el $z$-score de cada variable entre clústeres
 (rojo $=$ por encima de la media, azul $=$ por debajo), con el valor real escrito en
-cada celda. \textbf{Justificación.} Preferimos el mapa de calor a un gráfico de barras porque
+cada celda. Justificación. Preferimos el mapa de calor a un gráfico de barras porque
 compara la \emph{firma} completa de los cuatro segmentos sobre las seis variables al
-mismo tiempo, que es lo que pide \textbf{T1}. La lectura es conjunta: la
+mismo tiempo, que es lo que pide T1. La lectura es conjunta: la
 vulnerabilidad no depende de una sola variable, sino de la relación entre el
 arancel y el volumen que lo diluye. El perfil lo deja ver: el segmento de fuga
 combina arancel alto con volumen bajo, mientras que el de locomotoras sostiene su
@@ -480,17 +479,17 @@ realza pese a esa cercanía, así que conviene leerlos junto al valor real impre
 cada celda.
 
 \subsection{Q3: población y correlación}
-\textbf{Propósito.} Da el contexto agregado que las vistas por celda no muestran:
+Propósito. Da el contexto agregado que las vistas por celda no muestran:
 cómo se reparte la población de celdas y cómo se relacionan las variables.
-\textbf{Codificación.} La vista \emph{Población} es un gráfico de barras con el
-\textbf{eje X} $=$ categoría (mercado, clúster, tramo de arancel o de vulnerabilidad,
-según un selector) y el \textbf{eje Y} $=$ número de celdas; el color marca el
+Codificación. La vista \emph{Población} es un gráfico de barras con el
+eje X $=$ categoría (mercado, clúster, tramo de arancel o de vulnerabilidad,
+según un selector) y el eje Y $=$ número de celdas; el color marca el
 clúster cuando corresponde. La vista \emph{Correlación} es una matriz de Pearson entre
-las seis variables, con el \textbf{color} en escala divergente (rojo $=+1$, azul
-$=-1$) y el coeficiente escrito. \textbf{Tareas.} Las dos apoyan \textbf{T1}: la
+las seis variables, con el color en escala divergente (rojo $=+1$, azul
+$=-1$) y el coeficiente escrito. Tareas. Las dos apoyan T1: la
 población ubica dónde se juntan las celdas más vulnerables y la matriz muestra
 qué variables forman la firma de erosión (por ejemplo, la covariación
-arancel--margen). \textbf{Justificación.} En \emph{Población} elegimos barras
+arancel--margen). Justificación. En \emph{Población} elegimos barras
 porque la tarea es comparar magnitudes (conteos de celdas) entre categorías, y la
 longitud sobre una escala común alineada es el canal perceptual más preciso para
 esa comparación, por encima del área o el ángulo~\cite{cleveland1984,
@@ -501,26 +500,26 @@ que una medida no paramétrica de rangos añadiría ruido interpretativo sin apo
 a T1; y lo mostramos como matriz con color divergente porque codificar el signo y
 la fuerza de cada correlación en un canal rojo--azul deja leer todas las
 relaciones a la vez, sin sobrecargar la memoria de trabajo del analista.
-\textbf{Interacción y linqueo.} El rasgo de diseño clave es el
-\textbf{linqueo inverso}: al hacer \emph{clic} en una barra de \emph{Población}, las
+Interacción y linqueo. El rasgo de diseño clave es el
+linqueo inverso: al hacer \emph{clic} en una barra de \emph{Población}, las
 celdas de esa categoría se iluminan en el mapa de Q1, cerrando el ciclo
 agregado~$\rightarrow$~individual. Con el cursor se detalla cada barra y cada celda de la
 matriz.
 
 \subsection{Q4: simulador de traspaso $\varphi$}
-\textbf{Propósito.} Es el instrumento de cuantificación: convierte el parámetro de
-traspaso $\varphi$ en un efecto visible sobre el margen. \textbf{Codificación.}
+Propósito. Es el instrumento de cuantificación: convierte el parámetro de
+traspaso $\varphi$ en un efecto visible sobre el margen. Codificación.
 La vista \emph{Barras (real vs.\ $\varphi$)} agrupa por segmento (mercado, clúster o
-producto): el \textbf{eje X} son los segmentos y el \textbf{eje Y} el margen
+producto): el eje X son los segmentos y el eje Y el margen
 (\% de ventas); cada segmento tiene dos barras: gris $=$ margen real con
 absorción total ($\varphi{=}0$) y de color $=$ margen bajo el $\varphi$ elegido, que
 se vuelve \emph{rojo} si baja de cero (pérdida). La vista \emph{Curva de
-traspaso} dibuja, para cada segmento, una recta con el \textbf{eje X} $=
-\varphi\in[0,1]$ y el \textbf{eje Y} $=$ margen (\%). La pendiente de cada recta
+traspaso} dibuja, para cada segmento, una recta con el eje X $=
+\varphi\in[0,1]$ y el eje Y $=$ margen (\%). La pendiente de cada recta
 es la exposición arancelaria del segmento: en $\varphi{=}1$ traslada todo el
 arancel y su margen vuelve al bruto. Una línea de referencia marca el margen
 cero, y el punto de corte señala, para los segmentos en pérdida, el
-\textbf{$\varphi$ que los devuelve a la rentabilidad}. \textbf{Justificación.}
+$\varphi$ que los devuelve a la rentabilidad. Justificación.
 Cada vista responde una pregunta (las barras, ``¿cuánto margen está en riesgo
 hoy?''; la curva, ``¿cuánto traspaso hace falta para no operar en pérdida?''), pero
 la codificación se elige por su efectividad perceptual. En las barras, representar
@@ -531,8 +530,8 @@ inmediata de pérdida. En la curva, la sensibilidad del margen al parámetro es 
 razón de cambio ($dM/d\varphi$), y la pendiente de una recta es el canal que mejor
 expresa una tasa de variación: el analista compara la exposición arancelaria de
 los segmentos mirando inclinaciones, sin leer números. Entre las dos vistas cubren
-\textbf{T2} sobre la función paramétrica cerrada del margen.
-\textbf{Interacciones.} El deslizador de $\varphi$, el de la tasa arancelaria
+T2 sobre la función paramétrica cerrada del margen.
+Interacciones. El deslizador de $\varphi$, el de la tasa arancelaria
 hipotética, la casilla de arancel real y el selector de agrupación recalculan las dos
 vistas en tiempo real; el deslizador de $\varphi$ además actualiza la ficha de Q2.
 
