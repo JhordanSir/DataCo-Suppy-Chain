@@ -44,13 +44,3 @@ def get_engine():
 def read_table(name: str) -> pd.DataFrame:
     """Lee una tabla completa de la base como DataFrame (SELECT *)."""
     return pd.read_sql(text(f'SELECT * FROM "{name}"'), get_engine())
-
-
-def ping() -> bool:
-    """Devuelve True si la base responde; util para diagnostico."""
-    try:
-        with get_engine().connect() as c:
-            c.execute(text("SELECT 1"))
-        return True
-    except Exception:
-        return False
