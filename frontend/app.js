@@ -654,112 +654,6 @@ function openDoc() { renderDoc(); d3.select("#doc-modal").classed("hidden", fals
 function closeDoc() { d3.select("#doc-modal").classed("hidden", true); }
 
 // ===========================================================================
-// Modo guion (demo dirigida): cada botón ejecuta un clic exacto del guion
-// sobre las MISMAS funciones que usa la interacción manual. Autocontenido:
-// cada paso deja la herramienta en el estado que el guion describe.
-// ===========================================================================
-function demoFindId(prefix, market) {
-  const cells = state.cells || [];
-  let c = cells.find(x => x.product && x.product.indexOf(prefix) === 0 && x.market === market);
-  if (!c) c = cells.find(x => x.product && x.product.includes(prefix) && x.market === market);
-  return c ? c.cell_id : null;
-}
-function demoLeak() {
-  if (state.meta && state.meta.leak_cluster != null) return state.meta.leak_cluster;
-  const c = (state.clusters || []).find(x => x.is_leak);
-  return c ? c.cluster : 0;
-}
-function demoSetSelect(id, val) { const el = document.getElementById(id); if (el) el.value = val; }
-
-// Paso: aislar un clúster en el mapa (equivale a clic en la leyenda).
-function demoHighlightCluster(cl) {
-  state.highlightCluster = cl;
-  state.highlight = new Set(state.cells.filter(c => c.cluster === cl).map(c => c.cell_id));
-  renderLegend(); renderQ1();
-}
-// Paso: cambiar la vista de Q2 (Detalle <-> Perfil de clúster).
-function demoQ2(v) { state.q2view = v; demoSetSelect("q2-view", v); renderQ2(); }
-// Paso: seleccionar una celda concreta y abrir su ficha en Q2 (equivale a clic
-// en su punto del mapa: dibuja anillos KNN + llena la ficha).
-function demoSelect(prefix, market) {
-  const id = demoFindId(prefix, market);
-  if (!id) { d3.select("#q1-cap").text(`No se encontró la celda «${prefix} · ${market}».`); return; }
-  demoQ2("detail"); selectCell(id);
-}
-// Paso: Q4 a curva de traspaso, agrupada por mercado.
-function demoQ4Curva() {
-  state.q4view = "curve"; demoSetSelect("q4-view", "curve");
-  state.group = "market"; demoSetSelect("group", "market");
-  state.useReal = true; const ur = document.getElementById("useReal"); if (ur) ur.checked = true;
-  renderQ4();
-}
-// Paso: fijar el traspaso phi y mostrar el efecto en las barras real-vs-phi + ficha.
-function demoPhi(pct) {
-  state.q4view = "bars"; demoSetSelect("q4-view", "bars");
-  state.phi = pct / 100;
-  const s = document.getElementById("phi"); if (s) s.value = pct;
-  d3.select("#phi-val").text(pct + "%");
-  renderQ4(); if (state.q2view === "detail") renderQ2();
-}
-// Paso: resaltar un mercado (equivale a clic en su barra de población -> mapa).
-function demoHighlightMarket(mk) {
-  state.q3view = "population"; demoSetSelect("q3-view", "population");
-  state.popVar = "market";
-  const r = document.querySelector('input[name="popvar"][value="market"]'); if (r) r.checked = true;
-  state.highlightCluster = null;
-  state.highlight = new Set(state.cells.filter(c => c.market === mk).map(c => c.cell_id));
-  renderLegend(); renderQ1(); renderQ3();
-  d3.select("#q3-cap").text(`Resaltando ${[...state.highlight].length} celdas de «${mk}» en el mapa →`);
-}
-// Paso: volver a la vista general (limpia selección y resaltados).
-function demoReset() {
-  clearSelection(); state.highlight = null; state.highlightCluster = null;
-  renderLegend(); renderQ1();
-}
-
-const DEMO_STEPS = [
-  { grp: "Reset", cls: "", label: "↺ Vista general", fn: demoReset },
-  { grp: "④ P1 · Fuga", cls: "p1", label: "1 · Aislar C1 (Fuga)", fn: () => demoHighlightCluster(demoLeak()) },
-  { grp: "④ P1 · Fuga", cls: "p1", label: "2 · Q2 → Perfil", fn: () => demoQ2("profile") },
-  { grp: "④ P1 · Fuga", cls: "p1", label: "3 · Ficha GoPro (−1.8 %)", fn: () => demoSelect("GoPro HERO3+", "Europe") },
-  { grp: "④ P2 · Mercados", cls: "p2", label: "1 · Q4 curva · Mercado", fn: demoQ4Curva },
-  { grp: "④ P2 · Mercados", cls: "p2", label: "2 · φ = 65 % (barras)", fn: () => demoPhi(65) },
-  { grp: "④ P3 · Anomalía", cls: "p3", label: "KNN Nike Free · LATAM", fn: () => demoSelect("Nike Men's Free 5.0+", "LATAM") },
-  { grp: "⑤ Linqueo", cls: "", label: "Resaltar Europa (Q3→Q1)", fn: () => demoHighlightMarket("Europe") },
-];
-
-function renderDemoBar() {
-  const bar = d3.select("#demo-bar"); bar.html("");
-  let lastGrp = null;
-  DEMO_STEPS.forEach(st => {
-    if (st.grp !== lastGrp) { bar.append("span").attr("class", "demo-grp").text(st.grp); lastGrp = st.grp; }
-    bar.append("button")
-      .attr("type", "button")
-      .attr("class", "demo-btn2 " + st.cls)
-      .text(st.label)
-      .on("click", function () {
-        try { st.fn(); } catch (e) { d3.select("#q1-cap").text("Paso no disponible: " + e.message); }
-        d3.selectAll(".demo-btn2").classed("on", false);
-        d3.select(this).classed("on", true);
-      });
-  });
-}
-
-function toggleDemo() {
-  const bar = document.getElementById("demo-bar");
-  const open = bar.classList.toggle("hidden") === false;
-  document.body.classList.toggle("demo-open", open);
-  const grid = document.querySelector(".grid");
-  if (open) {
-    const off = document.getElementById("topbar").offsetHeight + bar.offsetHeight;
-    grid.style.height = `calc(100vh - ${off}px)`;
-  } else {
-    grid.style.height = "";
-  }
-  renderQ1(); renderQ3(); renderQ4(); if (state.q2view === "profile") renderQ2();
-}
-
-// ===========================================================================
 function wireControls() {
   d3.select("#q1-view").on("change", function () { state.q1view = this.value; renderQ1(); });
   d3.selectAll('input[name="proj"]').on("change", function () { state.proj = this.value; renderQ1(); });
@@ -780,7 +674,6 @@ function wireControls() {
   d3.select("#group").on("change", function () { state.group = this.value; renderQ4(); });
   // Panel de documentación: abrir/cerrar (botón, ✕, clic en fondo, tecla Esc).
   d3.select("#doc-btn").on("click", openDoc);
-  d3.select("#demo-btn").on("click", toggleDemo);
   d3.select("#doc-close").on("click", closeDoc);
   d3.select("#doc-modal").on("click", function (e) { if (e.target === this) closeDoc(); });
   d3.select("body").on("keydown", (e) => { if (e.key === "Escape") closeDoc(); });
@@ -800,7 +693,7 @@ async function init() {
     vulnColor = d3.scaleSequential(d3.interpolateReds).domain(d3.extent(cells, d => d.vulnerability));
     d3.select("#meta").text(
       `${meta.n_cells} celdas (${meta.n_products} productos) · PCA ${(meta.pca_var_sum * 100).toFixed(1)}% var · silueta ${meta.silhouette.toFixed(3)} · k=${meta.k}`);
-    renderLegend(); wireControls(); renderDemoBar();
+    renderLegend(); wireControls();
     renderQ1(); renderQ2(); await renderQ3(); await renderQ4();
   } catch (err) {
     d3.select("#meta").text("Error: " + err.message);

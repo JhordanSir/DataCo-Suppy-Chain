@@ -129,22 +129,6 @@ html, body {
 .doc-btn { background: var(--accent); color: #fff; border: none; border-radius: 6px;
   padding: 5px 11px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .doc-btn:hover { filter: brightness(1.15); }
-.demo-toggle { background: var(--gold); color: #1a1c2a; font-weight: bold; }
-
-/* barra "Modo guion": botones que ejecutan cada clic de la demo */
-.demo-bar { display: flex; align-items: center; gap: 6px; padding: 5px 12px;
-  border-bottom: 1px solid var(--grid); background: #14161f;
-  overflow-x: auto; white-space: nowrap; }
-.demo-bar .demo-grp { color: var(--muted); font-size: 10px; text-transform: uppercase;
-  letter-spacing: .07em; margin: 0 2px 0 10px; flex: none; }
-.demo-bar .demo-grp:first-child { margin-left: 0; }
-.demo-btn2 { flex: none; background: var(--bg); color: var(--fg); border: 1px solid var(--grid);
-  border-radius: 6px; padding: 4px 9px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
-.demo-btn2:hover { border-color: var(--accent); }
-.demo-btn2.on { border-color: var(--gold); background: rgba(232,212,77,0.14); color: var(--gold); }
-.demo-btn2.p1 { border-left: 3px solid var(--red); }
-.demo-btn2.p2 { border-left: 3px solid var(--green); }
-.demo-btn2.p3 { border-left: 3px solid var(--gold); }
 
 /* panel/modal de documentación */
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center;
