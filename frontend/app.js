@@ -690,9 +690,15 @@ async function init() {
     // color por clúster: FUGA DE MARGEN en rojo de alerta; resto, paleta.
     let pi = 0;
     clusters.forEach(c => { state.clusterColor[c.cluster] = c.is_leak ? LEAK_COLOR : PALETTE[pi++ % PALETTE.length]; });
-    vulnColor = d3.scaleSequential(d3.interpolateReds).domain(d3.extent(cells, d => d.vulnerability));
+    // Dominio robusto: la erosión tiene outliers extremos (celdas con beneficio
+    // bruto ~0 disparan el ratio a cientos o miles de %). Usar el min/max crudo
+    // comprimiría casi todas las celdas en un mismo rojo; recortamos a [0, p95]
+    // con clamp para repartir el color entre el grueso de los datos.
+    const vulnSorted = cells.map(d => d.vulnerability).sort(d3.ascending);
+    const vulnHi = d3.quantile(vulnSorted, 0.95);
+    vulnColor = d3.scaleSequential(d3.interpolateReds).domain([0, vulnHi]).clamp(true);
     d3.select("#meta").text(
-      `${meta.n_cells} celdas (${meta.n_products} productos) · PCA ${(meta.pca_var_sum * 100).toFixed(1)}% var · silueta ${meta.silhouette.toFixed(3)} · k=${meta.k}`);
+      `${meta.n_cells} celdas (${meta.n_products} productos) · PCA ${(meta.pca_var_sum * 100).toFixed(1)}% var · silueta clúster (4D) ${meta.silhouette.toFixed(3)} · k=${meta.k}`);
     renderLegend(); wireControls();
     renderQ1(); renderQ2(); await renderQ3(); await renderQ4();
   } catch (err) {
