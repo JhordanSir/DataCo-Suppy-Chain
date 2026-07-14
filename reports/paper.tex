@@ -429,8 +429,11 @@ margen y qué celdas se parecen entre sí. \textbf{Codificación.} En la vista
 \textbf{eje Y} son las dos primeras componentes principales; en estos datos PC1
 ($\approx$ arancel) manda en el eje X y PC2 ($\approx$ retraso logístico) en el eje Y,
 de modo que las líneas divisorias en $x{=}0$ e $y{=}0$ parten el plano en cuatro
-cuadrantes interpretables (arriba-derecha $=$ arancel y retraso altos $=$
-\emph{vulnerable}; abajo-izquierda $=$ ambos bajos $=$ \emph{sano}). El
+cuadrantes interpretables. La vulnerabilidad se lee sobre todo en el eje
+horizontal: la mitad derecha (arancel alto) concentra la fuga de margen y la
+izquierda (arancel bajo) el segmento sano; el eje vertical (retraso) ordena las
+celdas pero no separa lo vulnerable de lo sano, que además depende del volumen,
+codificado en el tamaño del punto. El
 \textbf{color} indica el clúster o, si se prefiere, la vulnerabilidad
 (escala de rojos, cuanto más intenso más erosión); el \textbf{tamaño} del punto indica el
 volumen de ventas y la \textbf{forma} repite el clúster para poder leerlo sin color.
@@ -467,12 +470,14 @@ erosión) y el \textbf{color} es el $z$-score de cada variable entre clústeres
 (rojo $=$ por encima de la media, azul $=$ por debajo), con el valor real escrito en
 cada celda. \textbf{Justificación.} Preferimos el mapa de calor a un gráfico de barras porque
 compara la \emph{firma} completa de los cuatro segmentos sobre las seis variables al
-mismo tiempo, que es lo que pide \textbf{T1}. La lectura es conjunta: la vulnerabilidad de
-un segmento depende de cómo interactúan arancel, retraso, descuento y volumen, no
-de una sola variable. El perfil lo deja ver: el segmento de fuga combina arancel
-alto, retraso alto y volumen bajo, mientras que el de locomotoras sostiene su margen
-con un arancel medio porque su volumen es un orden de magnitud mayor. Con el cursor
-se ve el valor y el $z$-score de cada celda.
+mismo tiempo, que es lo que pide \textbf{T1}. La lectura es conjunta: la
+vulnerabilidad no depende de una sola variable, sino de la relación entre el
+arancel y el volumen que lo diluye. El perfil lo deja ver: el segmento de fuga
+combina arancel alto con volumen bajo, mientras que el de locomotoras sostiene su
+margen con un arancel medio porque su volumen es un orden de magnitud mayor. El
+retraso y el descuento, en cambio, apenas varían entre clústeres; el $z$-score los
+realza pese a esa cercanía, así que conviene leerlos junto al valor real impreso en
+cada celda.
 
 \subsection{Q3: población y correlación}
 \textbf{Propósito.} Da el contexto agregado que las vistas por celda no muestran:
@@ -605,22 +610,24 @@ de procesamiento; ninguna es inventada.
 Siguiendo el flujo de un gestor de suministro que abre la herramienta
 ante un cambio de aranceles~\cite{nuttah2025}, la primera pregunta es dónde se
 concentra la pérdida de margen. El mapa PCA de Q1 la responde: el agrupamiento
-aísla un segmento de \emph{fuga de margen} (C1, con presión arancelaria y logística
-y epicentro en Europa) que reúne 100 de las 254 celdas. Su arancel medio
-(3.8\,\%) es casi cinco veces el del segmento sano de arancel bajo (0.8\,\%), su
-erosión agregada llega al 36.1\,\% del beneficio bruto y su tasa de retraso
-ronda el 55\,\%. Las líneas divisorias en $x{=}0$ e $y{=}0$ hacen legible el
-diagnóstico (Fig.~\ref{fig:q1caso}): en el cuadrante superior derecho (arancel
-alto $+$ retraso alto) caen 69 celdas, 49 del clúster de fuga y 20 del segmento
-de margen comprimido, y no aparece ahí ninguna celda de los dos segmentos
-rentables (el de arancel bajo y el de volumen defendido).
+aísla un segmento de \emph{fuga de margen} (C1, con presión arancelaria sobre un
+volumen bajo y epicentro en Europa) que reúne 100 de las 254 celdas. Su arancel
+medio (3.8\,\%) es casi cinco veces el del segmento sano de arancel bajo
+(0.8\,\%), su erosión agregada llega al 36.1\,\% del beneficio bruto y su volumen
+medio es apenas un tercio del segmento sano. Como el eje horizontal es el arancel,
+las 100 celdas de fuga caen en la mitad derecha del mapa (Fig.~\ref{fig:q1caso}).
+El eje vertical, el retraso, las reparte casi por igual: 69 celdas en el cuadrante
+superior derecho, 49 de fuga, pero otras 51 celdas de fuga en el inferior derecho.
+Es decir, la frontera la marca el arancel alto sobre un volumen bajo, no el
+retraso.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/caso_q1_pca.png}
-\caption{Escenario 1: el mapa PCA de Q1 aísla el clúster de fuga de margen en el
-cuadrante vulnerable (arancel alto $+$ retraso alto); 49 de las 69 celdas del
-cuadrante pertenecen a ese segmento.}
+\caption{Escenario 1: el mapa PCA de Q1 aísla el clúster de fuga de margen en la
+mitad de \emph{arancel alto} (eje horizontal), no en un solo cuadrante: el retraso
+(eje vertical) reparte sus celdas arriba y abajo. El bajo volumen, codificado en
+el tamaño del punto, completa la firma.}
 \label{fig:q1caso}
 \end{figure} Al
 cambiar a la vista complementaria UMAP el grupo se compacta (silueta 2D de 0.73
@@ -630,8 +637,9 @@ vez en arancel y en erosión. Lo que el gestor descubre no se ve en un simple
 promedio: celdas de tecnología y comercio minorista en Europa, como GoPro HERO3+
 Black Edition (margen $-1.8$\,\%), DVDs ($-2.7$\,\%) y Nike Fingertrap Max
 ($-3.0$\,\%, con un arancel que se lleva más de cuatro veces su beneficio bruto),
-operan en pérdida neta por la combinación de arancel y retraso, no por el
-arancel solo.
+operan en pérdida neta porque su volumen no alcanza a diluir un arancel alto. El
+retraso no es el factor común: los DVDs pierden con un retraso apenas medio,
+mientras que su arancel es igual de alto que el de los otros dos.
 
 \subsection{Escenario 2 (T2): fijar el traspaso de precios}
 Una vez localizado el problema, el analista de pricing pasa a la siguiente
