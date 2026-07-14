@@ -123,18 +123,18 @@ decisión~\cite{keim2008, nuttah2025}.
 
 \section{Trabajos relacionados}
 
-Organizamos los antecedentes en los tres frentes sobre los que se apoya este
-trabajo: el modelado econométrico del traspaso arancelario, la analítica visual
+Agrupamos los antecedentes en los tres temas sobre los que se apoya este
+trabajo: el modelado económico del traspaso arancelario, la analítica visual
 orientada a la decisión y la minería de datos transaccionales de suministro.
-Revisar cada uno ayuda a ver qué aporta y qué vacío deja, que es el que buscamos
-cubrir.
+Repasar cada uno ayuda a ver qué aporta y qué vacío deja, que es justo el que
+buscamos cubrir.
 
-El primer frente modela el fenómeno económico. Amiti \emph{et al.}~\cite{amiti2019}
+El primer tema es el modelado del fenómeno económico. Amiti \emph{et al.}~\cite{amiti2019}
 y Fajgelbaum \emph{et al.}~\cite{fajgelbaum2020} estiman, con microdatos del
 episodio proteccionista de 2018 en EE.UU., qué parte del arancel se trasladó a los
 precios de importación y cuánto costó en bienestar; encuentran un traspaso casi
 completo, con una identificación causal sólida y cobertura nacional. Tomamos esa
-cuantificación como marco teórico del traspaso. Sin embargo, son análisis
+cuantificación como marco teórico del traspaso. El problema es que son análisis
 \emph{ex post} y agregados: no le dan al gestor la resolución
 producto$\times$mercado ni una forma de probar escenarios intermedios sobre su
 propia cartera, que es justo el nivel donde trabaja nuestra herramienta con el
@@ -146,7 +146,7 @@ instrumentos de anticipación como el nuestro. Pero su unidad de análisis es
 macroeconómica y no dice qué segmentos internos de una cartera absorben el golpe,
 que es la pregunta que aquí abordamos.
 
-El segundo frente tiene que ver con la visualización orientada a la decisión.
+El segundo tema es la visualización orientada a la decisión.
 Nuttah \emph{et al.}~\cite{nuttah2025} proponen una herramienta de analítica
 visual para apoyar a gerentes y reguladores frente a cambios de aranceles en
 cadenas de suministro globales, y confirman en este mismo dominio que las vistas
@@ -164,7 +164,7 @@ metodológica general que aquí aplicamos a la cadena de suministro, y asumimos 
 costo de forma explícita al dejar UMAP, con sus coordenadas abstractas, como vista
 complementaria.
 
-El tercer frente tiene que ver con el dato en sí. Constante \emph{et
+Y el tercer tema es el dato en sí. Constante \emph{et
 al.}~\cite{constante2019} publican el conjunto DataCo, y
 Katangoori~\cite{katangoori2026} lo usa como banco de pruebas para la optimización
 basada en datos en el comercio minorista y la logística, lo que muestra el valor
@@ -190,9 +190,9 @@ La Fig.~\ref{fig:modelo} resume cómo se combinan.
 \end{figure}
 
 \textbf{PCA.} El análisis de componentes principales~\cite{jolliffe2002}
-diagonaliza la matriz de covarianza de los datos: sus componentes son los
-autovectores, ortogonales entre sí y ordenados por autovalor, así que cada uno
-capta la dirección de mayor varianza que todavía no se ha explicado. En estos
+busca las direcciones en las que los datos varían más y las ordena de mayor a
+menor: cada componente es una de esas direcciones, apunta hacia donde queda más
+varianza sin explicar y es perpendicular a las demás. En estos
 datos, las dos primeras componentes retienen el 74.6\,\% de la varianza
 (59.4\,\% y 15.2\,\%) y cada una queda dominada por una variable: PC1 por el
 arancel medio y PC2 por la tasa de retraso. Gracias a esa alineación el PCA es la
@@ -206,9 +206,9 @@ características (por ejemplo con atributos de categoría de producto o de
 estacionalidad, o con más transformaciones) para subir ese porcentaje sin perder
 legibilidad queda como trabajo futuro (Sec.~\ref{sec:conclusiones}).
 
-\textbf{UMAP.} UMAP~\cite{mcinnes2018} modela la estructura de los datos como un
-grafo ponderado de vecinos más cercanos (aquí, 15 vecinos) y busca una
-disposición 2D que conserve esa vecindad local. Lo ofrecemos como vista
+\textbf{UMAP.} UMAP~\cite{mcinnes2018} conecta cada celda con sus vecinos más
+cercanos (aquí, 15) formando un grafo, y luego busca acomodar los puntos en 2D
+respetando esa vecindad. Lo ofrecemos como vista
 complementaria porque separa mejor los segmentos en el plano: la silueta media
 sobre las coordenadas 2D sube de 0.35 (PCA) a 0.73 (UMAP). El detalle es que sus
 ejes son abstractos y no significan nada por sí mismos; por eso la proyección
@@ -220,12 +220,12 @@ puntos, un vecindario ni tan pequeño que fragmente el mapa ni tan grande que lo
 aplane, y como UMAP es solo la vista complementaria, el resultado no depende de
 forma crítica de ese valor.
 
-\textbf{K-means.} El agrupamiento~\cite{macqueen1967} divide las celdas
-minimizando la suma de distancias al cuadrado de cada punto al centroide de su
-grupo, con iteraciones de asignación y recálculo de centroides (algoritmo de
-Lloyd); como trabaja con distancias euclidianas, hay que normalizar los atributos,
-y por eso segmenta en el espacio normalizado de cuatro dimensiones (no sobre la
-proyección 2D, que solo sirve para mirar). El número de grupos $k=4$ es el que da
+\textbf{K-means.} El agrupamiento~\cite{macqueen1967} reparte las celdas en grupos
+tratando de que cada una quede lo más cerca posible del centro (centroide) de su
+grupo; para eso repite dos pasos, asignar cada celda al centro más cercano y
+recalcular los centros (algoritmo de Lloyd). Como mide distancias, hay que poner
+los atributos en la misma escala, y por eso segmenta en el espacio normalizado de
+cuatro dimensiones (no sobre la proyección 2D, que solo sirve para mirar). El número de grupos $k=4$ es el que da
 mayor silueta media en un barrido de $k\in[2,8]$ que hicimos en el pipeline
 analítico del proyecto (con una matriz estandarizada que incluye el mercado). El
 rango va desde la partición mínima no trivial ($k{=}2$) hasta un tope ($k{=}8$) en
@@ -236,10 +236,9 @@ comportamiento, donde la silueta final es 0.30. Todos los pasos estocásticos us
 una semilla fija (\texttt{random\_state}$=$42, con \texttt{n\_init}$=$10
 reinicios).
 
-\textbf{KNN.} El método de los vecinos más cercanos~\cite{cover1967} es no
-paramétrico y no necesita entrenamiento: para una celda, ordena a las demás por
-distancia euclidiana en la matriz $[0,1]$ de cuatro dimensiones y toma las cinco
-más próximas, bajo demanda. Cumple dos funciones: valida la calidad del mapa (los
+\textbf{KNN.} El método de los vecinos más cercanos~\cite{cover1967} no necesita
+entrenarse: para una celda, mide su distancia a todas las demás en la matriz
+$[0,1]$ de cuatro dimensiones y se queda con las cinco más próximas, bajo demanda. Cumple dos funciones: valida la calidad del mapa (los
 vecinos en el espacio original deberían verse juntos en la proyección 2D) y ayuda
 a detectar celdas atípicas, cuyo vecindario no encaja con su segmento.
 
