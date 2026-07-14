@@ -87,27 +87,34 @@ function pointFill(d) {
   return state.colorby === "vulnerability" ? vulnColor(d.vulnerability) : clusterColor(d.cluster);
 }
 
+// Reinicia el zoom del mapa (al cambiar de proyección o de vista).
+function resetQ1Zoom() {
+  const n = d3.select("#q1-svg").node();
+  if (n) n.__zoom = d3.zoomIdentity;
+}
+
 function renderLatent() {
   const svg = d3.select("#q1-svg"); svg.selectAll("*").remove();
   const { w, h } = size(svg);
   const m = { t: 14, r: 14, b: 30, l: 40 };
   const cells = state.cells, P = state.proj;
   const ax = d => d[P + "_x"], ay = d => d[P + "_y"];
-  const x = d3.scaleLinear().domain(d3.extent(cells, ax)).nice().range([m.l, w - m.r]);
-  const y = d3.scaleLinear().domain(d3.extent(cells, ay)).nice().range([h - m.b, m.t]);
+  // escalas BASE (sin zoom); el zoom las re-escala en cada evento.
+  const bx = d3.scaleLinear().domain(d3.extent(cells, ax)).nice().range([m.l, w - m.r]);
+  const by = d3.scaleLinear().domain(d3.extent(cells, ay)).nice().range([h - m.b, m.t]);
   const area = d3.scaleSqrt().domain(d3.extent(cells, d => d.volume)).range([20, 280]);
 
-  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(5));
-  svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5));
-
-  if (P === "pca") drawPcaAnnotations(svg, x, y, w, h, m);
-  else svg.append("text").attr("x", w - m.r).attr("y", m.t + 2).attr("text-anchor", "end")
-    .attr("class", "note").text("UMAP: coordenadas abstractas · cercanía = comportamiento similar");
+  // Capas: los ejes viven en el margen (fijos); anotaciones, puntos y anillos se
+  // recolocan con el zoom. El tamaño de los puntos NO cambia (zoom semántico).
+  const gAxX = svg.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.b})`);
+  const gAxY = svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`);
+  const gAnno = svg.append("g");
+  const gPts = svg.append("g");
+  const gRings = svg.append("g");
 
   const hl = state.highlight, sym = d3.symbol();
-  svg.append("g").selectAll("path").data(cells).join("path")
+  const pts = gPts.selectAll("path").data(cells).join("path")
     .attr("class", "pt")
-    .attr("transform", d => `translate(${x(ax(d))},${y(ay(d))})`)
     .attr("d", d => sym.type(SYMBOLS[d.cluster % SYMBOLS.length]).size(area(d.volume))())
     .attr("fill", pointFill).attr("stroke", "#0f1117").attr("stroke-width", 0.6)
     .attr("opacity", d => (hl && !hl.has(d.cell_id)) ? 0.1 : 0.92)
@@ -115,12 +122,42 @@ function renderLatent() {
     .on("mouseleave", hideTip)
     .on("click", (e, d) => { e.stopPropagation(); selectCell(d.cell_id); });
 
-  drawSelectionRings(svg, x, y, ax, ay);
-  svg.on("click", () => clearSelection());
+  // Recoloca todo según las escalas dadas (base o re-escaladas por el zoom).
+  function layout(sx, sy) {
+    pts.attr("transform", d => `translate(${sx(ax(d))},${sy(ay(d))})`);
+    gAxX.call(d3.axisBottom(sx).ticks(5));
+    gAxY.call(d3.axisLeft(sy).ticks(5));
+    gAnno.selectAll("*").remove();
+    if (P === "pca") drawPcaAnnotations(gAnno, sx, sy, w, h, m);
+    else gAnno.append("text").attr("x", w - m.r).attr("y", m.t + 2).attr("text-anchor", "end")
+      .attr("class", "note").text("UMAP: coordenadas abstractas · cercanía = comportamiento similar");
+    gRings.selectAll("*").remove();
+    drawSelectionRings(gRings, sx, sy, ax, ay);
+  }
+
+  // Zoom (rueda) + desplazamiento (arrastrar). Se conserva entre re-render.
+  let panned = false;
+  const zoom = d3.zoom().scaleExtent([1, 12])
+    .extent([[0, 0], [w, h]]).translateExtent([[0, 0], [w, h]])
+    .on("zoom", (e) => {
+      if (e.sourceEvent && e.sourceEvent.type === "mousemove") panned = true;
+      layout(e.transform.rescaleX(bx), e.transform.rescaleY(by));
+    });
+  svg.call(zoom).style("cursor", "grab");
+  // Doble clic = reiniciar el zoom (en vez del zoom-in por defecto de d3).
+  svg.on("dblclick.zoom", () => svg.transition().duration(300).call(zoom.transform, d3.zoomIdentity));
+  // Clic en vacío limpia la selección, salvo que se venga de arrastrar (pan).
+  svg.on("click", () => { if (panned) { panned = false; return; } clearSelection(); });
+
+  // Dibujo inicial respetando el zoom previo.
+  const t0 = d3.zoomTransform(svg.node());
+  layout(t0.rescaleX(bx), t0.rescaleY(by));
+
   updateSepIndicator();
   const base = state.colorby === "cluster"
     ? "Color = clúster (ver leyenda) · tamaño = volumen · clic: vecinos KNN + ficha."
     : "Color = vulnerabilidad (rojo = más erosión) · forma = clúster · clic: vecinos KNN + ficha.";
+  const zoomHint = " · <b>rueda</b>: zoom · <b>arrastrar</b>: mover · <b>doble clic</b>: reiniciar.";
   let quadNote = "";
   if (P === "pca") {
     const a = (state.meta && state.meta.pca_axis) || {};
@@ -128,7 +165,7 @@ function renderLatent() {
     quadNote = ` · <b>las líneas en 0 dividen 4 cuadrantes:</b> ↗ ${xN} alto + ${yN} alto = ` +
       `<b style="color:#e74c3c">VULNERABLE</b>; ↙ ambos bajos = <b style="color:#27ae60">SANO</b>.`;
   }
-  d3.select("#q1-cap").html(base + quadNote);
+  d3.select("#q1-cap").html(base + zoomHint + quadNote);
 }
 
 function drawPcaAnnotations(svg, x, y, w, h, m) {
@@ -194,6 +231,7 @@ function updateSepIndicator() {
 // --- Q1 vista: Arancel vs Margen (ejes interpretables) ---------------------
 function renderTariffMargin() {
   const svg = d3.select("#q1-svg"); svg.selectAll("*").remove();
+  svg.on(".zoom", null).on("dblclick.zoom", null).style("cursor", null); // el zoom es solo del espacio latente
   const { w, h } = size(svg);
   const m = { t: 14, r: 14, b: 40, l: 48 };
   const cells = state.cells;
@@ -655,8 +693,8 @@ function closeDoc() { d3.select("#doc-modal").classed("hidden", true); }
 
 // ===========================================================================
 function wireControls() {
-  d3.select("#q1-view").on("change", function () { state.q1view = this.value; renderQ1(); });
-  d3.selectAll('input[name="proj"]').on("change", function () { state.proj = this.value; renderQ1(); });
+  d3.select("#q1-view").on("change", function () { state.q1view = this.value; resetQ1Zoom(); renderQ1(); });
+  d3.selectAll('input[name="proj"]').on("change", function () { state.proj = this.value; resetQ1Zoom(); renderQ1(); });
   d3.select("#colorby").on("change", function () { state.colorby = this.value; renderQ1(); });
   d3.select("#q2-view").on("change", function () { state.q2view = this.value; renderQ2(); });
   d3.select("#q3-view").on("change", function () { state.q3view = this.value; renderQ3(); });
