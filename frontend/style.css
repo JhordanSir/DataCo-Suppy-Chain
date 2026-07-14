@@ -130,6 +130,12 @@ html, body {
   padding: 5px 11px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .doc-btn:hover { filter: brightness(1.15); }
 
+/* botón toggle de controles (p. ej. Anomalías / celdas fronterizas T3) */
+.ctrl-btn { background: #262a3a; color: var(--fg); border: 1px solid var(--grid);
+  border-radius: 6px; padding: 3px 9px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.ctrl-btn:hover { border-color: #ff8c1a; }
+.ctrl-btn.on { background: #ff8c1a; color: #1a1c2a; border-color: #ff8c1a; font-weight: bold; }
+
 /* panel/modal de documentación */
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center;
   justify-content: center; padding: 24px; background: rgba(0,0,0,0.65); }

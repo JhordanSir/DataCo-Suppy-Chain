@@ -20,7 +20,7 @@ const state = {
   meta: null, cells: [], clusters: [], clusterById: {}, clusterColor: {},
   selected: null, knn: new Set(), highlight: null,
   popVar: "market", phi: 0, rate: 3, useReal: true, group: "market",
-  proj: "pca", colorby: "cluster",
+  proj: "pca", colorby: "cluster", showBorder: false, borderIds: null,
   q1view: "latent", q2view: "detail", q3view: "population", q4view: "bars",
 };
 
@@ -93,6 +93,33 @@ function resetQ1Zoom() {
   if (n) n.__zoom = d3.zoomIdentity;
 }
 
+// --- Celdas fronterizas / anomalías (T3) ------------------------------------
+// Una celda es fronteriza si la MAYORÍA de sus 5 vecinos KNN están en un clúster
+// distinto al suyo: su etiqueta de segmento contradice su vecindario, así que
+// puede ser una anomalía. El backend las calcula con el mismo modelo KNN
+// (/api/border) porque el vector 4D no se expone al front.
+async function toggleBorder() {
+  state.showBorder = !state.showBorder;
+  d3.select("#border-btn").classed("on", state.showBorder);
+  if (state.showBorder && !state.borderIds) {
+    try { const r = await getJSON("/api/border?k=5"); state.borderIds = new Set(r.cell_ids); }
+    catch { state.borderIds = new Set(); }
+  }
+  renderQ1();
+}
+// Marca cada celda fronteriza con un anillo naranja punteado (sigue el zoom).
+function drawBorderMarkers(g, x, y, ax, ay) {
+  g.selectAll("*").remove();
+  if (!state.showBorder || !state.borderIds) return;
+  const byId = new Map(state.cells.map(c => [c.cell_id, c]));
+  state.borderIds.forEach(id => {
+    const d = byId.get(id); if (!d) return;
+    g.append("circle").attr("cx", x(ax(d))).attr("cy", y(ay(d))).attr("r", 10)
+      .attr("fill", "none").attr("stroke", "#ff8c1a").attr("stroke-width", 2.2)
+      .attr("stroke-dasharray", "4 2").style("pointer-events", "none");
+  });
+}
+
 function renderLatent() {
   const svg = d3.select("#q1-svg"); svg.selectAll("*").remove();
   const { w, h } = size(svg);
@@ -110,6 +137,7 @@ function renderLatent() {
   const gAxY = svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`);
   const gAnno = svg.append("g");
   const gPts = svg.append("g");
+  const gBorder = svg.append("g");
   const gRings = svg.append("g");
 
   const hl = state.highlight, sym = d3.symbol();
@@ -131,6 +159,7 @@ function renderLatent() {
     if (P === "pca") drawPcaAnnotations(gAnno, sx, sy, w, h, m);
     else gAnno.append("text").attr("x", w - m.r).attr("y", m.t + 2).attr("text-anchor", "end")
       .attr("class", "note").text("UMAP: coordenadas abstractas · cercanía = comportamiento similar");
+    drawBorderMarkers(gBorder, sx, sy, ax, ay);
     gRings.selectAll("*").remove();
     drawSelectionRings(gRings, sx, sy, ax, ay);
   }
@@ -165,7 +194,10 @@ function renderLatent() {
     quadNote = ` · <b>las líneas en 0 dividen 4 cuadrantes:</b> ↗ ${xN} alto + ${yN} alto = ` +
       `<b style="color:#e74c3c">VULNERABLE</b>; ↙ ambos bajos = <b style="color:#27ae60">SANO</b>.`;
   }
-  d3.select("#q1-cap").html(base + zoomHint + quadNote);
+  const borderNote = state.showBorder
+    ? ` · <b style="color:#ff8c1a">⚠ ${state.borderIds ? state.borderIds.size : 0} fronterizas</b> (mayoría de vecinos en otro clúster; clic para ver KNN)`
+    : "";
+  d3.select("#q1-cap").html(base + zoomHint + quadNote + borderNote);
 }
 
 function drawPcaAnnotations(svg, x, y, w, h, m) {
@@ -257,6 +289,7 @@ function renderTariffMargin() {
     .on("mousemove", (e, d) => showTip(e, cellTip(d)))
     .on("mouseleave", hideTip)
     .on("click", (e, d) => { e.stopPropagation(); selectCell(d.cell_id); });
+  drawBorderMarkers(svg.append("g"), x, y, d => d.tariff, d => d.margin_pct);
   drawSelectionRings(svg, x, y, d => d.tariff, d => d.margin_pct);
   svg.on("click", () => clearSelection());
   d3.select("#q1-sep").html("");
@@ -696,6 +729,7 @@ function wireControls() {
   d3.select("#q1-view").on("change", function () { state.q1view = this.value; resetQ1Zoom(); renderQ1(); });
   d3.selectAll('input[name="proj"]').on("change", function () { state.proj = this.value; resetQ1Zoom(); renderQ1(); });
   d3.select("#colorby").on("change", function () { state.colorby = this.value; renderQ1(); });
+  d3.select("#border-btn").on("click", toggleBorder);
   d3.select("#q2-view").on("change", function () { state.q2view = this.value; renderQ2(); });
   d3.select("#q3-view").on("change", function () { state.q3view = this.value; renderQ3(); });
   d3.select("#q4-view").on("change", function () { state.q4view = this.value; renderQ4(); });

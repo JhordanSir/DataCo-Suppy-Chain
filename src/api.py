@@ -98,6 +98,32 @@ def knn(cell_id: str, k: int = Query(5, ge=1, le=20)) -> JSONResponse:
     return JSONResponse({"cell_id": cell_id, "neighbors": out[:k]})
 
 
+@app.get("/api/border")
+def border(k: int = Query(5, ge=1, le=20)) -> JSONResponse:
+    """Celdas fronterizas / anomalias (T3): la mayoria de sus k vecinos KNN
+    (matriz 0-1) pertenecen a un cluster distinto al suyo, de modo que su
+    etiqueta de segmento contradice su vecindario. Reutiliza el mismo modelo
+    KNN que /api/knn."""
+    st = get_state()
+    cells = st["cells"]
+    n_query = min(k + 1, len(cells))
+    _, idx = st["nn"].kneighbors(st["vecs"], n_neighbors=n_query)
+    ids = []
+    for i, c in enumerate(cells):
+        same = seen = 0
+        for j in idx[i]:
+            if j == i:
+                continue
+            if seen >= k:
+                break
+            if cells[j]["cluster"] == c["cluster"]:
+                same += 1
+            seen += 1
+        if same <= (k - 1) // 2:   # mayoria de vecinos en otro cluster
+            ids.append(c["cell_id"])
+    return JSONResponse({"k": k, "cell_ids": ids})
+
+
 @app.get("/api/scenario")
 def scenario(
     phi: float = Query(0.0, ge=0.0, le=1.0),
